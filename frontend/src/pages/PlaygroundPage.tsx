@@ -25,6 +25,7 @@ export function PlaygroundPage() {
   const selectedAgentId = useSimulationStore((state) => state.selectedAgentId)
   const isLoading = useSimulationStore((state) => state.isLoading)
   const isAutoPlay = useSimulationStore((state) => state.isAutoPlay)
+  const simulationSpeed = useSimulationStore((state) => state.simulationSpeed)
   const mode = useSimulationStore((state) => state.mode)
   const error = useSimulationStore((state) => state.error)
   const hydrate = useSimulationStore((state) => state.hydrate)
@@ -42,6 +43,7 @@ export function PlaygroundPage() {
   const hire = useSimulationStore((state) => state.hire)
   const removeSelected = useSimulationStore((state) => state.removeSelected)
   const setAutoPlay = useSimulationStore((state) => state.setAutoPlay)
+  const setSimulationSpeed = useSimulationStore((state) => state.setSimulationSpeed)
   const setMode = useSimulationStore((state) => state.setMode)
   const [selectedZoneName, setSelectedZoneName] = useState<string | null>(null)
 
@@ -52,10 +54,10 @@ export function PlaygroundPage() {
   useEffect(() => {
     if (!isAutoPlay) return
     const timer = window.setInterval(() => {
-      void tick(3)
+      void tick(Math.max(1, 3 * simulationSpeed))
     }, 3000)
     return () => window.clearInterval(timer)
-  }, [isAutoPlay, tick])
+  }, [isAutoPlay, simulationSpeed, tick])
 
   const selectedAgent = useMemo(
     () => simulation?.agents.find((agent) => agent.id === selectedAgentId) ?? null,
@@ -110,7 +112,6 @@ export function PlaygroundPage() {
                 />
               </GlassPanel>
               <AgentThoughtsPanel agent={selectedAgent} />
-              <AtlasCommandPanel conversations={deferredConversations} onAskAtlas={talkToAtlas} />
             </div>
 
             <div className="space-y-3">
@@ -138,7 +139,10 @@ export function PlaygroundPage() {
           </section>
 
           <section className="grid items-start gap-4 lg:grid-cols-[1.1fr_1fr_0.9fr]">
-            <ChatPanel selectedAgent={selectedAgent} conversations={deferredConversations} onSend={talk} />
+            <div className="space-y-3">
+              <AtlasCommandPanel conversations={deferredConversations} onAskAtlas={talkToAtlas} />
+              <ChatPanel selectedAgent={selectedAgent} conversations={deferredConversations} onSend={talk} />
+            </div>
             <div className="space-y-3">
               <EventPanel events={simulation.events} />
               <IdeaWallPanel ideas={simulation.idea_wall} />
@@ -173,9 +177,11 @@ export function PlaygroundPage() {
               phase={simulation.phase}
               timeline={simulation.timeline}
               isAutoPlay={isAutoPlay}
+              simulationSpeed={simulationSpeed}
               onSetTimeFromSlider={setTimeFromSlider}
               onTick={tick}
               onToggleAutoPlay={setAutoPlay}
+              onSetSimulationSpeed={setSimulationSpeed}
             />
           </div>
         </>

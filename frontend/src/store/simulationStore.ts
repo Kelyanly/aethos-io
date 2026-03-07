@@ -24,6 +24,7 @@ interface SimulationStore {
   selectedAgentId: string | null
   isLoading: boolean
   isAutoPlay: boolean
+  simulationSpeed: 1 | 2 | 4
   mode: InteractionMode
   error: string | null
   hydrate: () => Promise<void>
@@ -42,6 +43,7 @@ interface SimulationStore {
   hire: (name: string, role: string) => Promise<void>
   removeSelected: () => Promise<void>
   setAutoPlay: (enabled: boolean) => void
+  setSimulationSpeed: (speed: 1 | 2 | 4) => void
   setMode: (mode: InteractionMode) => void
 }
 
@@ -77,6 +79,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   selectedAgentId: null,
   isLoading: false,
   isAutoPlay: true,
+  simulationSpeed: 1,
   mode: 'director',
   error: null,
 
@@ -281,6 +284,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   },
 
   setAutoPlay: (enabled) => set({ isAutoPlay: enabled }),
+  setSimulationSpeed: (speed) => set({ simulationSpeed: speed }),
   setMode: (mode) =>
     set({
       mode,

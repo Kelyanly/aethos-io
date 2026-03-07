@@ -10,9 +10,11 @@ interface TimelineControlProps {
   phase: string
   timeline: TimelineItem[]
   isAutoPlay: boolean
+  simulationSpeed: 1 | 2 | 4
   onSetTimeFromSlider: (value: number) => Promise<void>
   onTick: (minutes: number) => Promise<void>
   onToggleAutoPlay: (enabled: boolean) => void
+  onSetSimulationSpeed: (speed: 1 | 2 | 4) => void
 }
 
 function parseTimeToMinutes(time: string): number {
@@ -28,9 +30,11 @@ export function TimelineControl({
   phase,
   timeline,
   isAutoPlay,
+  simulationSpeed,
   onSetTimeFromSlider,
   onTick,
   onToggleAutoPlay,
+  onSetSimulationSpeed,
 }: TimelineControlProps) {
   const { t } = useTranslation()
 
@@ -75,6 +79,22 @@ export function TimelineControl({
             >
               {isAutoPlay ? t('actions_pause') : t('actions_resume')}
             </Button>
+            <div className="ml-1 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/70 p-1">
+              {[1, 2, 4].map((speed) => (
+                <button
+                  key={speed}
+                  type="button"
+                  onClick={() => onSetSimulationSpeed(speed as 1 | 2 | 4)}
+                  className={`rounded px-2 py-1 text-xs font-semibold ${
+                    simulationSpeed === speed
+                      ? 'bg-emerald-700 text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {speed}x
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -101,4 +121,3 @@ export function TimelineControl({
     </GlassPanel>
   )
 }
-
