@@ -172,6 +172,7 @@ RECENT_UTTERANCE_WINDOW = 180
 AGENT_UTTERANCE_WINDOW = 24
 ATLAS_HUDDLE_INTERVAL_SECONDS = 180
 ATLAS_HUDDLE_DURATION_SECONDS = 10
+AUTO_CONVERSATION_INTERVAL_SECONDS = 3
 
 ROLE_WORD_BANK_EN: dict[str, dict[str, list[str]]] = {
     "AI Engineer": {
@@ -264,6 +265,7 @@ class SimulationEngine:
         )
         self.last_atlas_huddle_at: datetime | None = None
         self.atlas_huddle_until: datetime | None = None
+        self.next_conversation_due_at: datetime = datetime.now(timezone.utc)
         self.team_orchestrator = TeamOrchestrator()
         self.latest_mission: MissionPlan | None = None
         self.conversation_dataset: ConversationDataset | None = None
@@ -282,6 +284,7 @@ class SimulationEngine:
             language="en",
             forced_topic="Daily office sync",
         )
+        self._schedule_next_conversation(datetime.now(timezone.utc))
 
     def _place_agents_initially(self) -> None:
         occupied_tiles: set[tuple[int, int]] = set()
@@ -732,6 +735,38 @@ class SimulationEngine:
             selected.append(remaining.pop())
         return selected[:MAX_DISCUSSION_AGENTS]
 
+    def _schedule_next_conversation(self, now_utc: datetime) -> None:
+        self.next_conversation_due_at = now_utc + timedelta(seconds=AUTO_CONVERSATION_INTERVAL_SECONDS)
+
+    def _conversation_due(self, now_utc: datetime) -> bool:
+        return now_utc >= self.next_conversation_due_at
+
+    def _collaboration_topic_candidates(self, participants: list[AgentProfile]) -> list[str]:
+        candidates: list[str] = []
+        for agent in participants:
+            task = self._task_for_agent(agent).strip()
+            if task:
+                candidates.append(f"How we can help each other on {task}")
+            attention = (agent.attention_target or "").strip()
+            if attention:
+                candidates.append(f"Collaborative next step: {attention}")
+            if agent.task_queue:
+                candidates.append(f"Team support for {agent.task_queue[0]}")
+
+        if self.idea_wall:
+            candidates.append(f"Advance idea: {self.idea_wall[0]['idea']}")
+        candidates.append(f"Progress on {self.current_project}")
+
+        unique: list[str] = []
+        seen: set[str] = set()
+        for item in candidates:
+            normalized = item.lower().strip()
+            if not normalized or normalized in seen:
+                continue
+            seen.add(normalized)
+            unique.append(item)
+        return unique
+
     def _make_line(self, agent: AgentProfile, topic: str, phase: str, language: str, index: int) -> str:
         topic_clean = topic.strip().rstrip(".")
         topic_lower = topic_clean.lower()
@@ -1108,6 +1143,7 @@ class SimulationEngine:
             f"You are {agent.name}, {agent.role}.\n"
             f"Personality: {', '.join(agent.personality)}.\n"
             "Speak like a coworker in a startup office, not like a report.\n"
+            "Prioritize useful collaboration points that help teammates progress on tasks.\n"
             "Keep it natural, short, and conversational.\n"
             "Use 1-2 sentences max.\n"
             "Never copy an earlier line verbatim."
@@ -1266,7 +1302,8 @@ class SimulationEngine:
 
         first, second = pair
         participants = self._select_conversation_participants(first, second)
-        topic_candidates = [*TOPIC_POOL, *self.dynamic_topics]
+        collaboration_candidates = self._collaboration_topic_candidates(participants)
+        topic_candidates = [*collaboration_candidates, *self.dynamic_topics, *TOPIC_POOL]
         if self.conversation_dataset is not None:
             topic = forced_topic or self.conversation_dataset.sample_topic(self.rng, topic_candidates)
             scenario = self.conversation_dataset.pick_scenario(
@@ -1275,10 +1312,10 @@ class SimulationEngine:
                 participants=[agent.name for agent in participants],
                 topic=topic,
             )
-            if forced_topic is None and scenario is not None and scenario.topic:
+            if forced_topic is None and scenario is not None and scenario.topic and self.rng.random() < 0.6:
                 topic = scenario.topic
         else:
-            topic = forced_topic or self.rng.choice(topic_candidates)
+            topic = forced_topic or (topic_candidates[0] if topic_candidates else self.current_project)
             scenario = None
         return self._build_conversation(
             participants=participants,
@@ -1661,11 +1698,14 @@ class SimulationEngine:
             self._add_event(event)
 
         conversation: Conversation | None = atlas_huddle_conversation
-        if conversation is None and self.rng.random() < 0.72:
+        if conversation is None and self._conversation_due(now_utc):
             forced_topic: str | None = event.title if event else None
             if forced_topic is None and self.idea_wall and self.rng.random() < 0.45:
                 forced_topic = self.idea_wall[0]["idea"]
             conversation = self._start_conversation(phase=phase, language=language, forced_topic=forced_topic)
+            self._schedule_next_conversation(now_utc)
+        elif conversation is not None:
+            self._schedule_next_conversation(now_utc)
 
         if huddle_active:
             self._enforce_atlas_huddle()

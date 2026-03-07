@@ -63,6 +63,7 @@ interface AgentEntity {
   label: Phaser.GameObjects.Text
   bubble: Phaser.GameObjects.Text
   statusIcon: Phaser.GameObjects.Text
+  baseScale: number
   path: Phaser.Math.Vector2[]
   targetTile: Phaser.Math.Vector2
   lastDirection: 'up' | 'down' | 'left' | 'right'
@@ -103,6 +104,53 @@ const SKIN_TONES = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524']
 const HAIR_TONES = ['#1f2937', '#4b3621', '#8a5c3b', '#d1a26d', '#5b5b7a']
 const SHIRT_TONES = ['#3b82f6', '#16a34a', '#a855f7', '#f59e0b', '#ec4899', '#06b6d4']
 const PANTS_TONES = ['#1f2937', '#334155', '#4b5563', '#111827', '#6b7280']
+const HAIR_STYLES = ['short', 'bald', 'spiky', 'side', 'long', 'afro', 'curly', 'bun'] as const
+type HairStyle = (typeof HAIR_STYLES)[number]
+
+const AGENT_ROLE_HINTS: Record<string, string> = {
+  nova: 'engineer',
+  atlas: 'product',
+  lyra: 'designer',
+  orion: 'data',
+  vega: 'marketing',
+  sol: 'legal',
+  kai: 'sales',
+  mira: 'research',
+  theo: 'ops',
+  aria: 'community',
+  echo: 'experimental',
+  pulse: 'observer',
+}
+
+const ROLE_ICONS: Record<string, string> = {
+  engineer: '⚙',
+  product: '🧠',
+  designer: '🎨',
+  data: '📊',
+  marketing: '📣',
+  legal: '⚖',
+  sales: '💼',
+  research: '🔬',
+  ops: '🛠',
+  community: '💬',
+  experimental: '✨',
+  observer: '📡',
+}
+
+const ROLE_ACCESSORIES: Record<string, string> = {
+  engineer: 'headphones',
+  product: 'tablet',
+  designer: 'stylus',
+  data: 'glasses',
+  marketing: 'badge',
+  legal: 'glasses',
+  sales: 'notebook',
+  research: 'mug',
+  ops: 'headphones',
+  community: 'badge',
+  experimental: 'mug',
+  observer: 'tablet',
+}
 
 const AGENT_COLOR_OVERRIDES: Record<string, AgentPalette> = {
   nova: { skin: '#c68642', hair: '#1f2937', shirt: '#3b82f6', pants: '#1f2937' },
@@ -245,10 +293,11 @@ export class OfficeScene extends Phaser.Scene {
       if (!existing) {
         const x = targetTile.x * this.tileSize + this.tileSize * 0.5
         const y = targetTile.y * this.tileSize + this.tileSize * 0.5
+        const baseScale = this.baseScaleForAgent(agent.id)
         this.ensureAgentTextureSet(agent.id)
         const shadow = this.add.ellipse(x, y + this.tileSize * 0.27, 14, 7, 0x000000, 0.22)
         const sprite = this.add.sprite(x, y, this.resolveTextureKey(this.agentTextureKey(agent.id, 'down', 0)))
-        sprite.setScale(2)
+        sprite.setScale(baseScale)
         sprite.setInteractive({ cursor: 'pointer' })
         sprite.on('pointerdown', () => {
           this.setAgentHandler?.(agent.id)
@@ -288,6 +337,7 @@ export class OfficeScene extends Phaser.Scene {
           label,
           bubble,
           statusIcon,
+          baseScale,
           path: [],
           targetTile,
           lastDirection: 'down',
@@ -396,12 +446,12 @@ export class OfficeScene extends Phaser.Scene {
       }
 
       if (this.selectedAgentId === agentId) {
-        entity.sprite.setScale(2.2)
+        entity.sprite.setScale(entity.baseScale + 0.22)
         entity.label.setColor('#123423')
         entity.label.setAlpha(1)
         entity.statusIcon.setAlpha(1)
       } else {
-        entity.sprite.setScale(1.95)
+        entity.sprite.setScale(entity.baseScale)
         entity.label.setColor('#213328')
         entity.label.setAlpha(entity.bubble.alpha > 0.1 ? 0.18 : 0.55)
         entity.statusIcon.setAlpha(0.9)
@@ -764,7 +814,7 @@ export class OfficeScene extends Phaser.Scene {
     if (task.includes('debug') || task.includes('build') || task.includes('prototype')) return '⚙'
     if (attention.includes('idea') || task.includes('idea')) return '💡'
     if (agent.state === 'thinking') return '🧠'
-    return '•'
+    return this.roleIconForRole(agent.role)
   }
 
   private textureSlug(agentId: string) {
@@ -792,6 +842,30 @@ export class OfficeScene extends Phaser.Scene {
     }
   }
 
+  private baseScaleForAgent(agentId: string) {
+    const hash = this.hash(agentId.toLowerCase())
+    return 1.88 + (hash % 5) * 0.06
+  }
+
+  private roleCategoryForAgent(agentId: string) {
+    const key = agentId.toLowerCase()
+    const role = AGENT_ROLE_HINTS[key]
+    if (role) return role
+    const categories = Object.keys(ROLE_ICONS)
+    return categories[this.hash(key) % categories.length]
+  }
+
+  private hairStyleForAgent(agentId: string): HairStyle {
+    const key = agentId.toLowerCase()
+    const hash = this.hash(key)
+    return HAIR_STYLES[hash % HAIR_STYLES.length]
+  }
+
+  private accessoryForAgent(agentId: string) {
+    const role = this.roleCategoryForAgent(agentId)
+    return ROLE_ACCESSORIES[role] ?? 'badge'
+  }
+
   private genderStyleForAgent(agentId: string) {
     return AGENT_GENDER_STYLE[agentId.toLowerCase()] ?? 'neutral'
   }
@@ -811,13 +885,78 @@ export class OfficeScene extends Phaser.Scene {
     return `walk-${this.textureSlug(agentId)}-${direction}`
   }
 
+  private roleIconForRole(role: string) {
+    const normalized = role.toLowerCase()
+    if (normalized.includes('engineer')) return ROLE_ICONS.engineer
+    if (normalized.includes('product') || normalized.includes('manager')) return ROLE_ICONS.product
+    if (normalized.includes('design')) return ROLE_ICONS.designer
+    if (normalized.includes('data')) return ROLE_ICONS.data
+    if (normalized.includes('marketing')) return ROLE_ICONS.marketing
+    if (normalized.includes('legal')) return ROLE_ICONS.legal
+    if (normalized.includes('sales')) return ROLE_ICONS.sales
+    if (normalized.includes('research')) return ROLE_ICONS.research
+    if (normalized.includes('devops') || normalized.includes('qa') || normalized.includes('security')) return ROLE_ICONS.ops
+    if (normalized.includes('community')) return ROLE_ICONS.community
+    if (normalized.includes('observer')) return ROLE_ICONS.observer
+    if (normalized.includes('experimental')) return ROLE_ICONS.experimental
+    return '•'
+  }
+
   private ensureAgentTextureSet(agentId: string) {
     const palette = this.paletteForAgent(agentId)
     const genderStyle = this.genderStyleForAgent(agentId)
+    const hairStyle = this.hairStyleForAgent(agentId)
+    const accessory = this.accessoryForAgent(agentId)
     const directions: Array<'up' | 'down' | 'left' | 'right'> = ['up', 'down', 'left', 'right']
     const pxRect = (ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w = 1, h = 1) => {
       ctx.fillStyle = color
       ctx.fillRect(x, y, w, h)
+    }
+    const drawHair = (ctx: CanvasRenderingContext2D, direction: 'up' | 'down' | 'left' | 'right') => {
+      if (hairStyle === 'bald') return
+      if (hairStyle === 'afro') {
+        pxRect(ctx, palette.hair, 5, 1, 6, 3)
+      } else {
+        const baseX = direction === 'left' ? 5 : direction === 'right' ? 7 : 6
+        pxRect(ctx, palette.hair, baseX, 1, 4, 2)
+      }
+
+      if (hairStyle === 'spiky') {
+        pxRect(ctx, palette.hair, 6, 0, 1, 1)
+        pxRect(ctx, palette.hair, 8, 0, 1, 1)
+      }
+      if (hairStyle === 'long' || hairStyle === 'side' || hairStyle === 'bun' || genderStyle === 'feminine') {
+        if (direction !== 'right') pxRect(ctx, palette.hair, 5, 3, 1, 3)
+        if (direction !== 'left') pxRect(ctx, palette.hair, 10, 3, 1, 3)
+      }
+      if (hairStyle === 'curly') {
+        pxRect(ctx, palette.hair, 5, 2, 1, 1)
+        pxRect(ctx, palette.hair, 10, 2, 1, 1)
+      }
+      if (hairStyle === 'bun') {
+        pxRect(ctx, palette.hair, 7, 0, 2, 1)
+      }
+    }
+    const drawAccessory = (ctx: CanvasRenderingContext2D, direction: 'up' | 'down' | 'left' | 'right') => {
+      if (accessory === 'headphones') {
+        pxRect(ctx, '#111111', 5, 3, 1, 2)
+        pxRect(ctx, '#111111', 10, 3, 1, 2)
+      } else if (accessory === 'glasses') {
+        pxRect(ctx, '#111111', 6, 4, 4, 1)
+      } else if (accessory === 'tablet' || accessory === 'notebook') {
+        const accent = accessory === 'tablet' ? '#64748b' : '#7c5a3a'
+        const handX = direction === 'left' ? 3 : 10
+        pxRect(ctx, accent, handX, 9, 2, 2)
+      } else if (accessory === 'mug') {
+        const handX = direction === 'left' ? 3 : 10
+        pxRect(ctx, '#f8fafc', handX, 9, 1, 2)
+        pxRect(ctx, '#64748b', handX + 1, 10, 1, 1)
+      } else if (accessory === 'stylus') {
+        const handX = direction === 'left' ? 4 : 10
+        pxRect(ctx, '#111111', handX, 9, 2, 1)
+      } else if (accessory === 'badge') {
+        pxRect(ctx, '#fde047', 7, 8, 1, 1)
+      }
     }
 
     for (const direction of directions) {
@@ -835,11 +974,7 @@ export class OfficeScene extends Phaser.Scene {
         ctx.clearRect(0, 0, 16, 16)
 
         if (direction === 'up') {
-          pxRect(ctx, palette.hair, 6, 1, 4, 2)
-          if (genderStyle === 'feminine') {
-            pxRect(ctx, palette.hair, 5, 3, 1, 3)
-            pxRect(ctx, palette.hair, 10, 3, 1, 3)
-          }
+          drawHair(ctx, direction)
           pxRect(ctx, palette.skin, 6, 3, 4, 3)
           pxRect(ctx, '#111111', 7, 3, 1, 1)
           pxRect(ctx, '#111111', 8, 3, 1, 1)
@@ -847,8 +982,7 @@ export class OfficeScene extends Phaser.Scene {
           pxRect(ctx, palette.pants, 5 + legOffset, 10, 2, 4)
           pxRect(ctx, palette.pants, 9 - legOffset, 10, 2, 4)
         } else if (direction === 'left') {
-          pxRect(ctx, palette.hair, 5, 1, 4, 2)
-          if (genderStyle === 'feminine') pxRect(ctx, palette.hair, 4, 3, 1, 3)
+          drawHair(ctx, direction)
           pxRect(ctx, palette.skin, 5, 3, 4, 3)
           pxRect(ctx, '#111111', 6, 4, 1, 1)
           pxRect(ctx, '#111111', 7, 4, 1, 1)
@@ -856,8 +990,7 @@ export class OfficeScene extends Phaser.Scene {
           pxRect(ctx, palette.pants, 4 + sway, 10, 2, 4)
           pxRect(ctx, palette.pants, 8 - sway, 10, 2, 4)
         } else if (direction === 'right') {
-          pxRect(ctx, palette.hair, 7, 1, 4, 2)
-          if (genderStyle === 'feminine') pxRect(ctx, palette.hair, 11, 3, 1, 3)
+          drawHair(ctx, direction)
           pxRect(ctx, palette.skin, 7, 3, 4, 3)
           pxRect(ctx, '#111111', 8, 4, 1, 1)
           pxRect(ctx, '#111111', 9, 4, 1, 1)
@@ -865,11 +998,7 @@ export class OfficeScene extends Phaser.Scene {
           pxRect(ctx, palette.pants, 6 + sway, 10, 2, 4)
           pxRect(ctx, palette.pants, 10 - sway, 10, 2, 4)
         } else {
-          pxRect(ctx, palette.hair, 6, 1, 4, 2)
-          if (genderStyle === 'feminine') {
-            pxRect(ctx, palette.hair, 5, 3, 1, 3)
-            pxRect(ctx, palette.hair, 10, 3, 1, 3)
-          }
+          drawHair(ctx, direction)
           pxRect(ctx, palette.skin, 6, 3, 4, 3)
           pxRect(ctx, '#111111', 7, 4, 1, 1)
           pxRect(ctx, '#111111', 8, 4, 1, 1)
@@ -877,6 +1006,7 @@ export class OfficeScene extends Phaser.Scene {
           pxRect(ctx, palette.pants, 5 + legOffset, 10 + sway, 2, 4)
           pxRect(ctx, palette.pants, 9 - legOffset, 10 - sway, 2, 4)
         }
+        drawAccessory(ctx, direction)
 
         texture.refresh()
       }

@@ -7,6 +7,7 @@ import { DebugPanel } from '../components/DebugPanel'
 import { EventPanel } from '../components/EventPanel'
 import { TimelineControl } from '../components/TimelineControl'
 import { EventControls } from '../interaction/event-system/EventControls'
+import { AtlasCommandPanel } from '../interaction/chat-system/AtlasCommandPanel'
 import { IdeaWallPanel } from '../interaction/chat-system/IdeaWallPanel'
 import { TeamQuestionPanel } from '../interaction/chat-system/TeamQuestionPanel'
 import { MeetingControls } from '../interaction/meeting-system/MeetingControls'
@@ -32,6 +33,7 @@ export function PlaygroundPage() {
   const setTimeFromSlider = useSimulationStore((state) => state.setTimeFromSlider)
   const talk = useSimulationStore((state) => state.talk)
   const askTeam = useSimulationStore((state) => state.askTeam)
+  const talkToAtlas = useSimulationStore((state) => state.talkToAtlas)
   const injectIdeaToOffice = useSimulationStore((state) => state.injectIdeaToOffice)
   const launchMeeting = useSimulationStore((state) => state.launchMeeting)
   const launchCoffeeChat = useSimulationStore((state) => state.launchCoffeeChat)
@@ -108,6 +110,7 @@ export function PlaygroundPage() {
                 />
               </GlassPanel>
               <AgentThoughtsPanel agent={selectedAgent} />
+              <AtlasCommandPanel conversations={deferredConversations} onAskAtlas={talkToAtlas} />
             </div>
 
             <div className="space-y-3">

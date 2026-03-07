@@ -33,6 +33,7 @@ interface SimulationStore {
   setTimeFromSlider: (value: number) => Promise<void>
   triggerEvent: () => Promise<void>
   talk: (message: string) => Promise<void>
+  talkToAtlas: (message: string) => Promise<void>
   askTeam: (question: string) => Promise<void>
   injectIdeaToOffice: (idea: string) => Promise<void>
   launchMeeting: (topic: string) => Promise<void>
@@ -164,6 +165,21 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     try {
       const simulation = await talkToAgent(selectedAgentId, message, get().language)
       set({ simulation, error: null })
+    } catch (error) {
+      set({ error: (error as Error).message })
+    }
+  },
+
+  talkToAtlas: async (message) => {
+    const normalized = message.trim()
+    if (!normalized) return
+    try {
+      const simulation = await talkToAgent('atlas', normalized, get().language)
+      set({
+        simulation,
+        selectedAgentId: alignSelection(get().selectedAgentId, simulation),
+        error: null,
+      })
     } catch (error) {
       set({ error: (error as Error).message })
     }
