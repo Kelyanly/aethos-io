@@ -101,3 +101,8 @@ Original prompt: Build a full local-first Aethos_io multi-agent office simulatio
   - Added fallback structured response when the model output leaks the user prompt or misses required sections.
   - Injected richer office snapshot context for Atlas (team size, active conversations, energy, most active agent, project/event context).
 - Added i18n copy for `How to Direct the AI Office` panel in EN/FR.
+- Consolidated design guidelines into versioned docs/config assets:
+  - added `docs/office-design-guidelines.md`.
+  - added `shared/config/office_design.json` (design + palette + animation rules).
+  - added README `Design System` section + full `Aethos Office Simulation Design Guidelines` section with links.
+- Added frontend runtime design token module `frontend/src/world/officeDesignConfig.ts` and wired key world renderer colors/palettes through it in `frontend/src/world/officeScene.ts` (floor/corridor/room/furniture/zone overlays + speech bubble style + randomized agent palette arrays).

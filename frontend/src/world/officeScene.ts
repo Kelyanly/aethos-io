@@ -1,6 +1,8 @@
 import EasyStar from 'easystarjs'
 import Phaser from 'phaser'
 
+import { OFFICE_DESIGN } from './officeDesignConfig'
+
 interface SceneAgent {
   id: string
   name: string
@@ -100,10 +102,10 @@ const FALLBACK_MAP: OfficeMapData = {
   furniture: [],
 }
 
-const SKIN_TONES = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524']
-const HAIR_TONES = ['#1f2937', '#4b3621', '#8a5c3b', '#d1a26d', '#5b5b7a']
-const SHIRT_TONES = ['#3b82f6', '#16a34a', '#a855f7', '#f59e0b', '#ec4899', '#06b6d4']
-const PANTS_TONES = ['#1f2937', '#334155', '#4b5563', '#111827', '#6b7280']
+const SKIN_TONES = OFFICE_DESIGN.agentPalette.skinTones
+const HAIR_TONES = OFFICE_DESIGN.agentPalette.hairColors
+const SHIRT_TONES = OFFICE_DESIGN.agentPalette.shirtColors
+const PANTS_TONES = OFFICE_DESIGN.agentPalette.pantsColors
 const HAIR_STYLES = ['short', 'bald', 'spiky', 'side', 'long', 'afro', 'curly', 'bun'] as const
 type HairStyle = (typeof HAIR_STYLES)[number]
 
@@ -183,8 +185,8 @@ const AGENT_GENDER_STYLE: Record<string, 'feminine' | 'masculine' | 'neutral'> =
 }
 
 export class OfficeScene extends Phaser.Scene {
-  private readonly bubbleMaxWidth = 160
-  private readonly bubbleMaxLines = 2
+  private readonly bubbleMaxWidth = OFFICE_DESIGN.speechBubble.maxWidth
+  private readonly bubbleMaxLines = OFFICE_DESIGN.speechBubble.maxLines
   private tileSize = 24
   private mapWidth = 40
   private mapHeight = 20
@@ -312,8 +314,8 @@ export class OfficeScene extends Phaser.Scene {
 
         const bubble = this.add.text(x, y - 20, '', {
           fontSize: '10px',
-          color: '#1f2d2a',
-          backgroundColor: '#f7faf9',
+          color: OFFICE_DESIGN.speechBubble.textColor,
+          backgroundColor: OFFICE_DESIGN.speechBubble.backgroundColor,
           padding: { x: 4, y: 2 },
           wordWrap: { width: this.bubbleMaxWidth, useAdvancedWrap: true },
           lineSpacing: 2,
@@ -322,7 +324,7 @@ export class OfficeScene extends Phaser.Scene {
         bubble.setOrigin(0.5, 1)
         bubble.setAlpha(0)
         bubble.setDepth(50)
-        bubble.setShadow(0, 1, 'rgba(15,23,42,0.24)', 2, true, true)
+        bubble.setShadow(0, 1, OFFICE_DESIGN.speechBubble.shadowColor, 2, true, true)
 
         const statusIcon = this.add.text(x, y - 32, this.statusIconForAgent(agent), {
           fontSize: '10px',
@@ -369,7 +371,7 @@ export class OfficeScene extends Phaser.Scene {
       if (speech) {
         entity.bubble.setText(this.compactBubbleText(speech))
         entity.bubble.setAlpha(1)
-        entity.bubbleUntil = now + 3000
+        entity.bubbleUntil = now + OFFICE_DESIGN.speechBubble.durationMs
       }
     }
 
@@ -377,7 +379,10 @@ export class OfficeScene extends Phaser.Scene {
       const overlay = this.zoneOverlays.get(zone.name)
       if (!overlay) continue
       const active = agents.some((agent) => agent.location === zone.name)
-      overlay.setFillStyle(active ? 0x8fb99f : 0x6b8f7a, active ? 0.18 : 0.05)
+      overlay.setFillStyle(
+        active ? OFFICE_DESIGN.map.zoneOverlayActive : OFFICE_DESIGN.map.zoneOverlayIdle,
+        active ? 0.18 : 0.05,
+      )
     }
 
     this.followSelectedAgent()
@@ -465,7 +470,7 @@ export class OfficeScene extends Phaser.Scene {
     const widthPx = this.mapWidth * this.tileSize
     const heightPx = this.mapHeight * this.tileSize
 
-    graphics.fillStyle(0xf7faf9, 1)
+    graphics.fillStyle(OFFICE_DESIGN.map.canvas, 1)
     graphics.fillRect(0, 0, widthPx, heightPx)
 
     const corridorY = new Set([8, 14])
@@ -473,27 +478,16 @@ export class OfficeScene extends Phaser.Scene {
       for (let x = 0; x < this.mapWidth; x += 1) {
         const alt = (x + y) % 2 === 0
         if (corridorY.has(y) && x > 1 && x < this.mapWidth - 2) {
-          graphics.fillStyle(alt ? 0xdce7e3 : 0xd3dfdb, 1)
+          graphics.fillStyle(alt ? OFFICE_DESIGN.map.corridorLight : OFFICE_DESIGN.map.corridorAlt, 1)
         } else {
-          graphics.fillStyle(alt ? 0xf2fbf7 : 0xebf5f1, 1)
+          graphics.fillStyle(alt ? OFFICE_DESIGN.map.floorLight : OFFICE_DESIGN.map.floorAlt, 1)
         }
         graphics.fillRect(x * this.tileSize, y * this.tileSize, this.tileSize - 1, this.tileSize - 1)
       }
     }
 
     for (const room of this.mapData.rooms) {
-      const roomPalette: Record<string, number> = {
-        engineering: 0xeef8ff,
-        design: 0xf6f0ff,
-        product: 0xe8f5ef,
-        data: 0xfff6e8,
-        kitchen: 0xfff9e8,
-        meeting: 0xd6d6d6,
-        idea: 0xe8f5ef,
-        server: 0xeaf1f3,
-        marketing: 0xf9eef6,
-        lounge: 0xf2f7f4,
-      }
+      const roomPalette = OFFICE_DESIGN.map.roomTints
       graphics.fillStyle(roomPalette[room.id] ?? 0xe5eded, 0.2)
       graphics.fillRect(
         room.x * this.tileSize,
@@ -501,7 +495,7 @@ export class OfficeScene extends Phaser.Scene {
         room.w * this.tileSize,
         room.h * this.tileSize,
       )
-      graphics.lineStyle(2, 0x9bb8ae, 0.92)
+      graphics.lineStyle(2, OFFICE_DESIGN.map.roomBorder, 0.92)
       graphics.strokeRect(
         room.x * this.tileSize,
         room.y * this.tileSize,
@@ -514,7 +508,7 @@ export class OfficeScene extends Phaser.Scene {
         room.label.toLowerCase(),
         {
           fontSize: '9px',
-          color: '#35506f',
+          color: OFFICE_DESIGN.map.roomLabelText,
           backgroundColor: 'rgba(255,255,255,0.72)',
           padding: { x: 4, y: 1 },
           fontFamily: 'monospace',
@@ -525,20 +519,7 @@ export class OfficeScene extends Phaser.Scene {
     }
 
     for (const furniture of this.mapData.furniture) {
-      const colorByKind: Record<string, number> = {
-        desk: 0x78a58f,
-        board: 0x5c866f,
-        table: 0x6d9980,
-        coffee: 0x8fb39d,
-        plant: 0x6ea882,
-        screen: 0x628f80,
-        server: 0x567670,
-        whiteboard: 0xa0c2af,
-        chair: 0x9fb3b7,
-        shelf: 0x87a095,
-        poster: 0xb8ced4,
-      }
-      const color = colorByKind[furniture.kind] ?? 0x7f9e8a
+      const color = OFFICE_DESIGN.map.furniturePalette[furniture.kind] ?? 0x7f9e8a
       graphics.fillStyle(0x4a5d53, 0.16)
       graphics.fillRect(
         furniture.x * this.tileSize + 1,
