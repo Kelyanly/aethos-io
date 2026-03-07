@@ -170,6 +170,7 @@ MAX_DISCUSSION_AGENTS = 3
 SPEAKING_PROBABILITY = 0.55
 RECENT_UTTERANCE_WINDOW = 180
 AGENT_UTTERANCE_WINDOW = 24
+MAX_DIALOGUE_CHARS = 120
 ATLAS_HUDDLE_INTERVAL_SECONDS = 180
 ATLAS_HUDDLE_DURATION_SECONDS = 10
 AUTO_CONVERSATION_MIN_INTERVAL_SECONDS = 8
@@ -525,7 +526,7 @@ class SimulationEngine:
             else:
                 agent.state = "working"
 
-    def _run_thought_engine(self, elapsed_minutes: int, phase: str) -> None:
+    def _run_thought_engine(self, elapsed_minutes: int, phase: str, language: str = "en") -> None:
         for agent in self.agents.values():
             remaining = self.thought_cooldowns.get(agent.id, self.rng.randint(5, 10))
             remaining -= elapsed_minutes
@@ -540,7 +541,13 @@ class SimulationEngine:
                 )
                 self._remember(agent, thought)
                 if self.rng.random() < 0.18:
-                    self.inject_idea(current_task, source=agent.name)
+                    generated_idea = self._generate_idea_from_context(
+                        agent=agent,
+                        current_task=current_task,
+                        phase=phase,
+                        language=language,
+                    )
+                    self.inject_idea(generated_idea, source=agent.name)
                 remaining = self.rng.randint(5, 10)
             self.thought_cooldowns[agent.id] = remaining
 
@@ -939,6 +946,56 @@ class SimulationEngine:
             return f"{base_thought} Topic in mind: {topic}."
         return base_thought
 
+    @staticmethod
+    def _clean_idea_text(raw_text: str, fallback: str, max_chars: int = 90) -> str:
+        compact = " ".join(raw_text.strip().split())
+        if not compact:
+            return fallback
+        compact = compact.strip().strip("-•*").strip('"')
+        if ":" in compact and len(compact.split(":")[0].split()) <= 3:
+            compact = compact.split(":", 1)[1].strip()
+        if not compact:
+            return fallback
+        if len(compact) <= max_chars:
+            return compact
+        trimmed = compact[: max_chars - 3]
+        last_space = trimmed.rfind(" ")
+        if last_space > 12:
+            trimmed = trimmed[:last_space]
+        return f"{trimmed.strip()}..."
+
+    def _generate_idea_from_context(
+        self,
+        *,
+        agent: AgentProfile,
+        current_task: str,
+        phase: str,
+        language: str,
+    ) -> str:
+        latest_event = self.events[0].title if self.events else "none"
+        recent_ideas = [item["idea"] for item in self.idea_wall[:4]]
+        fallback = self._clean_idea_text(current_task, fallback="Ship one useful improvement this cycle")
+        system_prompt = (
+            "You generate concise startup-office idea seeds for a multi-agent simulation.\n"
+            "Return plain text only.\n"
+            "Return exactly one idea sentence under 90 characters.\n"
+            "Avoid repeating recent ideas."
+        )
+        language_instruction = "Reply in French." if language == "fr" else "Reply in English."
+        user_prompt = (
+            f"Agent: {agent.name} ({agent.role})\n"
+            f"Personality: {', '.join(agent.personality)}\n"
+            f"Current project: {self.current_project}\n"
+            f"Current phase: {phase}\n"
+            f"Current task: {current_task}\n"
+            f"Latest office event: {latest_event}\n"
+            f"Recent ideas to avoid: {json.dumps(recent_ideas, ensure_ascii=False)}\n"
+            "Generate one new idea seed relevant to team collaboration and current priorities.\n"
+            f"{language_instruction}"
+        )
+        generated = self.llm.generate(system_prompt=system_prompt, user_prompt=user_prompt, max_tokens=45)
+        return self._clean_idea_text(generated, fallback=fallback)
+
     def _should_agent_speak(self, index: int) -> bool:
         if index == 0:
             return True
@@ -1029,6 +1086,46 @@ class SimulationEngine:
             return f"{self.rng.choice(HUMAN_FILLERS_EN)} if we {action} one {obj} first, {topic_lower} becomes easier to ship."
         return f"{self.rng.choice(HUMAN_FILLERS_EN)} we should {action} one {obj} tied to {topic_lower}."
 
+    @staticmethod
+    def _trim_dialogue_for_bubble(text: str, max_chars: int = MAX_DIALOGUE_CHARS) -> str:
+        compact = " ".join(text.split()).strip()
+        if len(compact) <= max_chars:
+            return compact
+        trimmed = compact[: max_chars - 3]
+        last_space = trimmed.rfind(" ")
+        if last_space > 20:
+            trimmed = trimmed[:last_space]
+        return f"{trimmed.strip()}..."
+
+    def _llm_regenerate_line(
+        self,
+        *,
+        agent: AgentProfile,
+        topic: str,
+        intent: str,
+        language: str,
+        target_name: str | None,
+        forbidden: list[str],
+    ) -> str:
+        system_prompt = (
+            "You are generating one short coworker dialogue line for an AI office simulation.\n"
+            f"Speaker: {agent.name} ({agent.role}).\n"
+            f"Personality: {', '.join(agent.personality)}.\n"
+            "Return plain text only, max 120 characters.\n"
+            "Do not repeat forbidden lines."
+        )
+        language_instruction = "Reply in French." if language == "fr" else "Reply in English."
+        user_prompt = (
+            f"Topic: {topic}\n"
+            f"Intent: {intent}\n"
+            f"Target teammate: {target_name or 'none'}\n"
+            f"Forbidden normalized lines: {json.dumps(forbidden, ensure_ascii=False)}\n"
+            "Produce one different, useful line for task collaboration."
+            f"\n{language_instruction}"
+        )
+        regenerated = self.llm.generate(system_prompt=system_prompt, user_prompt=user_prompt, max_tokens=70).strip()
+        return self._trim_dialogue_for_bubble(regenerated)
+
     def _ensure_unique_line(
         self,
         *,
@@ -1042,11 +1139,19 @@ class SimulationEngine:
         scenario: ScenarioPattern | None = None,
     ) -> str:
         attempts = 0
-        line = candidate.strip()
+        line = self._trim_dialogue_for_bubble(candidate.strip())
         # Retry with fallback generation when the line is already present globally,
         # repeated by the same agent, or duplicated in the current turn.
         while attempts < 4 and self._is_repeated_utterance(agent.id, line, in_turn):
-            line = self._fallback_dialogue_line(
+            llm_retry = self._llm_regenerate_line(
+                agent=agent,
+                topic=topic,
+                intent=intent,
+                language=language,
+                target_name=target_name,
+                forbidden=list(self.recent_utterances)[-10:],
+            )
+            line = llm_retry or self._fallback_dialogue_line(
                 agent=agent,
                 topic=topic,
                 intent=intent,
@@ -1058,6 +1163,10 @@ class SimulationEngine:
 
         if self._is_repeated_utterance(agent.id, line, in_turn):
             line = f"{line.rstrip('.')} ({self.rng.choice(['new angle', 'fresh pass', 'quick variant'])})."
+
+        line = self._trim_dialogue_for_bubble(line)
+        if intent == "question" and "?" not in line:
+            line = self._trim_dialogue_for_bubble(f"{line.rstrip('.')}?")
 
         self._remember_utterance(agent.id, line)
         in_turn.append(self._normalized_utterance(line))
@@ -1725,7 +1834,7 @@ class SimulationEngine:
         if huddle_active:
             self._enforce_atlas_huddle()
         else:
-            self._run_thought_engine(elapsed_minutes=minutes, phase=phase)
+            self._run_thought_engine(elapsed_minutes=minutes, phase=phase, language=language)
 
         return TickResult(triggered_event=event, triggered_conversation=conversation)
 
@@ -1951,6 +2060,7 @@ class SimulationEngine:
                 f"Latest office snapshot:\n{self._atlas_team_snapshot(language)}\n"
                 f"Latest idea wall topic: {idea_hint}\n"
                 f"Latest office event: {latest_event}\n"
+                f"Recent Atlas memory:\n{memory_text}\n"
                 f"Recent dialogue context:\n{recent_dialogue_text}\n"
                 f"User message: {user_message}\n"
                 f"{language_instruction}"

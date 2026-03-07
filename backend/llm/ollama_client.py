@@ -11,10 +11,11 @@ import requests
 class OllamaClient:
     def __init__(self) -> None:
         self.base_url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
-        self.model = os.getenv("OLLAMA_MODEL", "phi3:mini")
+        self.model = os.getenv("OLLAMA_MODEL", "mixtral:8x7b-instruct")
+        self.fallback_model = os.getenv("OLLAMA_FALLBACK_MODEL", "mistral:7b-instruct")
         self.timeout = int(os.getenv("OLLAMA_TIMEOUT_SECONDS", "15"))
-        self.temperature = float(os.getenv("OLLAMA_TEMPERATURE", "0.9"))
-        self.top_p = float(os.getenv("OLLAMA_TOP_P", "0.95"))
+        self.temperature = float(os.getenv("OLLAMA_TEMPERATURE", "0.7"))
+        self.top_p = float(os.getenv("OLLAMA_TOP_P", "0.9"))
         self.repeat_penalty = float(os.getenv("OLLAMA_REPEAT_PENALTY", "1.1"))
         self.enabled = os.getenv("AETHOS_ENABLE_OLLAMA", "true").lower() != "false"
         self._fallback = random.Random(42)
@@ -23,11 +24,40 @@ class OllamaClient:
         if not self.enabled:
             return self._fallback_response(user_prompt)
 
+        primary = self._request_model(
+            model=self.model,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_tokens=max_tokens,
+        )
+        if primary:
+            return self._limit_sentences(primary, max_sentences=2)
+
+        if self.fallback_model and self.fallback_model != self.model:
+            secondary = self._request_model(
+                model=self.fallback_model,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                max_tokens=max_tokens,
+            )
+            if secondary:
+                return self._limit_sentences(secondary, max_sentences=2)
+
+        return self._limit_sentences(self._fallback_response(user_prompt), max_sentences=2)
+
+    def _request_model(
+        self,
+        *,
+        model: str,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: int,
+    ) -> str:
         try:
             response = requests.post(
                 f"{self.base_url}/api/generate",
                 json={
-                    "model": self.model,
+                    "model": model,
                     "prompt": f"{system_prompt}\n\n{user_prompt}",
                     "stream": False,
                     "options": {
@@ -41,14 +71,10 @@ class OllamaClient:
             )
             response.raise_for_status()
             data: dict[str, Any] = response.json()
-            text = str(data.get("response", "")).strip()
-            if text:
-                return self._limit_sentences(text, max_sentences=2)
+            return str(data.get("response", "")).strip()
         except Exception:
-            # Degrade gracefully when Ollama is unavailable.
-            pass
-
-        return self._limit_sentences(self._fallback_response(user_prompt), max_sentences=2)
+            # Degrade gracefully when Ollama is unavailable or model is missing.
+            return ""
 
     def _fallback_response(self, user_prompt: str) -> str:
         snippets = [

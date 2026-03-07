@@ -126,3 +126,24 @@ Original prompt: Build a full local-first Aethos_io multi-agent office simulatio
   - frontend: `npm run test -- --run` (pass)
   - frontend: `npm run build` (pass)
   - Playwright runtime loop: latest screenshots `output/web-game/shot-0.png`, `output/web-game/shot-1.png`.
+
+## 2026-03-07 (Mixtral / Mistral dialogue upgrade)
+- Switched local LLM defaults in `backend/llm/ollama_client.py`:
+  - primary model: `mixtral:8x7b-instruct`
+  - fallback model: `mistral:7b-instruct`
+  - default tuning: `temperature=0.7`, `top_p=0.9`, `repeat_penalty=1.1`
+- Added model fallback execution path in Ollama client:
+  - tries primary model first
+  - retries with fallback model if primary is unavailable/missing
+  - degrades to deterministic fallback text only if both fail
+- Improved simulation dialogue quality controls in `backend/simulation/engine.py`:
+  - added line trimming to speech-bubble-safe length (`MAX_DIALOGUE_CHARS=120`)
+  - enhanced anti-repetition to regenerate unique lines through LLM before template fallback
+  - kept question intent formatting while respecting char budget
+- Added LLM-driven autonomous idea generation:
+  - thought engine now generates idea seeds with role/personality/project/event context
+  - generated ideas are cleaned and injected into the idea wall
+- Added richer Atlas context injection:
+  - Atlas prompt now includes recent Atlas memory in addition to office snapshot and dialogue context
+- Updated docs/config references:
+  - `backend/.env.example`, `SETUP.md`, and `README.md` now document Mixtral primary + Mistral fallback environment variables.

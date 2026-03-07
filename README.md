@@ -479,6 +479,11 @@ Then open: `http://127.0.0.1:5176`
   - normalized grid auto-row sizing
   - constrained long content areas with scroll containers and stable minimum panel heights
 - Atlas panel remains strict `User ↔ Atlas` and is not mixed with other agent messages.
+- Upgraded local LLM defaults for dialogue quality:
+  - primary model is now `mixtral:8x7b-instruct`
+  - automatic fallback model is `mistral:7b-instruct`
+  - dialogue tuning defaults updated (`temperature=0.7`, `top_p=0.9`, `repeat_penalty=1.1`)
+  - autonomous idea seeds are now generated through the local LLM with office context
 
 ## Environment Variables (Optional)
 
@@ -486,9 +491,10 @@ Backend (defaults are already set for local dev):
 
 - `AETHOS_ENABLE_OLLAMA=true|false`
 - `OLLAMA_BASE_URL=http://127.0.0.1:11434`
-- `OLLAMA_MODEL=phi3:mini`
-- `OLLAMA_TEMPERATURE=0.9`
-- `OLLAMA_TOP_P=0.95`
+- `OLLAMA_MODEL=mixtral:8x7b-instruct`
+- `OLLAMA_FALLBACK_MODEL=mistral:7b-instruct`
+- `OLLAMA_TEMPERATURE=0.7`
+- `OLLAMA_TOP_P=0.9`
 - `OLLAMA_REPEAT_PENALTY=1.1`
 
 ## API Overview

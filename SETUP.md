@@ -19,8 +19,12 @@ Optional Ollama environment values:
 
 ```env
 OLLAMA_BASE_URL=http://127.0.0.1:11434
-OLLAMA_MODEL=phi3:mini
+OLLAMA_MODEL=mixtral:8x7b-instruct
+OLLAMA_FALLBACK_MODEL=mistral:7b-instruct
 AETHOS_ENABLE_OLLAMA=true
+OLLAMA_TEMPERATURE=0.7
+OLLAMA_TOP_P=0.9
+OLLAMA_REPEAT_PENALTY=1.1
 ```
 
 ## Frontend Setup
@@ -57,4 +61,3 @@ python3 -m pytest
 cd /Users/kellianmpiryswenko/Documents/aethos-io/frontend
 npm run build
 ```
-
