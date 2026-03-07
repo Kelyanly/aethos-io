@@ -20,10 +20,13 @@ Most AI demos are single-chat interactions. Aethos_io explores what happens when
 - Autonomous agent movement and state updates (`working`, `thinking`, `coffee_break`, `in_meeting`)
 - Speech bubbles and in-panel conversation history
 - Atlas-led periodic meeting-room huddle behavior
+- Agent visual identity system (role-readable sprites with skin/hair/shirt/pants palettes)
+- Role-aware badges/icons rendered in-world for quick scan readability
 
 ### Agent Interaction
 
 - Click-and-talk with any agent
+- Atlas Command Center panel for direct strategic prompts
 - Ask-the-team discussions (multi-turn, multi-agent)
 - Idea injection into the office context
 - Start meeting / coffee chat actions
@@ -42,6 +45,7 @@ Most AI demos are single-chat interactions. Aethos_io explores what happens when
 - Non-repetition guardrails (global + per-agent utterance windows)
 - Intent-based turn planning (question, answer, challenge, follow-up, proposal)
 - Scenario dataset support (`backend/data/conversation_dataset.json`)
+- Collaboration-oriented prompt shaping (agents prioritize useful task help)
 
 ### Team Management
 
@@ -53,6 +57,19 @@ Most AI demos are single-chat interactions. Aethos_io explores what happens when
 
 - English/French UI support through locale files
 - Brussels timezone-backed simulation clock
+- Simulation speed controls in UI (`1x`, `2x`, `4x`, `pause`)
+
+## Recent Product Updates
+
+- Added **Atlas Command Center** in the playground to ask strategic/team-level questions without switching selected agent.
+- Tightened playground layout to remove large empty gaps between Atlas interactions and lower chat cards.
+- Added simulation speed controls and wired auto-play to speed multiplier.
+- Improved sprite readability with deterministic variations:
+  - hair style variants
+  - silhouette scale variation
+  - role-linked accessories
+  - in-world role icon hints
+- Expanded conversation dataset integration and fallback behavior for richer non-repetitive dialogue turns.
 
 ## Tech Stack
 
@@ -134,6 +151,10 @@ Core routes:
 - `POST /api/interactions/coffee-chat`
 - `POST /api/interactions/improve-project`
 - `POST /api/organization/mission`
+
+Atlas direct chat uses existing endpoint:
+
+- `POST /api/agents/atlas/talk`
 
 ## Architecture Snapshot
 
