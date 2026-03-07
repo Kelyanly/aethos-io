@@ -1822,6 +1822,70 @@ class SimulationEngine:
             highlights.append(f"- Active projects: {', '.join(self.projects[:3])}")
         return "\n".join(highlights)
 
+    def _atlas_team_snapshot(self, language: str) -> str:
+        counts: dict[str, int] = defaultdict(int)
+        for conversation in self.conversations[:12]:
+            for message in conversation.messages:
+                if message.speaker_id in self.agents:
+                    counts[message.speaker_id] += 1
+
+        top_agent_id = max(counts, key=counts.get) if counts else None
+        top_agent_name = self.agents[top_agent_id].name if top_agent_id and top_agent_id in self.agents else "n/a"
+        average_energy = (
+            sum(agent.energy for agent in self.agents.values()) / len(self.agents) if self.agents else 0.0
+        )
+        active_conversations = len(self.conversations[:6])
+        latest_event = self.events[0].title if self.events else ("Aucun événement majeur" if language == "fr" else "No major event")
+
+        if language == "fr":
+            return (
+                f"- Taille équipe: {len(self.agents)}\n"
+                f"- Agent le plus actif: {top_agent_name}\n"
+                f"- Énergie moyenne: {average_energy:.0f}\n"
+                f"- Conversations actives: {active_conversations}\n"
+                f"- Projet en cours: {self.current_project}\n"
+                f"- Dernier événement: {latest_event}"
+            )
+        return (
+            f"- Team size: {len(self.agents)}\n"
+            f"- Most active agent: {top_agent_name}\n"
+            f"- Average energy: {average_energy:.0f}\n"
+            f"- Active conversations: {active_conversations}\n"
+            f"- Current project: {self.current_project}\n"
+            f"- Latest event: {latest_event}"
+        )
+
+    def _atlas_structured_fallback(self, language: str) -> str:
+        preferred_ids = [agent_id for agent_id in ("nova", "orion", "lyra") if agent_id in self.agents]
+        if len(preferred_ids) < 2:
+            preferred_ids = list(self.agents.keys())[:2]
+
+        suggested_agents = ", ".join(self.agents[agent_id].name for agent_id in preferred_ids) or "Team"
+        focus_topic = self.idea_wall[0]["idea"] if self.idea_wall else self.current_project
+
+        if language == "fr":
+            return (
+                "Insight stratégique:\n"
+                f"L'équipe converge actuellement sur {focus_topic} avec un besoin de priorisation claire.\n\n"
+                "Action recommandée:\n"
+                "Lancer une revue courte pour valider le scope avant d'ouvrir de nouvelles pistes.\n\n"
+                "Agents suggérés:\n"
+                f"{suggested_agents}.\n\n"
+                "Prochaine étape:\n"
+                "Planifier une sync de 10 minutes en meeting room et définir une décision unique à exécuter."
+            )
+
+        return (
+            "Strategic Insight:\n"
+            f"The team is converging on {focus_topic} and needs a tighter execution scope.\n\n"
+            "Recommended Action:\n"
+            "Run a short review to lock one priority before opening new threads.\n\n"
+            "Suggested Agents:\n"
+            f"{suggested_agents}.\n\n"
+            "Next Step:\n"
+            "Schedule a 10-minute meeting-room sync and commit to one concrete decision."
+        )
+
     def talk_to_agent(self, agent_id: str, user_message: str, language: str = "en") -> ChatMessage:
         agent = self.agents[agent_id]
         recent_memory = self.memory_store.list_recent_memories(agent_id, limit=4)
@@ -1839,37 +1903,83 @@ class SimulationEngine:
             )
             or "- No direct chat yet"
         )
-        system_prompt = (
-            f"You are {agent.name}, a {agent.role} at Aethos_io.\n"
-            f"Personality: {', '.join(agent.personality)}.\n"
-            f"Conversation style: {agent.conversation_style}.\n"
-            "You are part of a living office simulation in a fictional AI startup.\n"
-            "Speak like a real coworker, not like an AI report.\n"
-            "Use natural language, short reactions, and concrete suggestions.\n"
-            "You may ask a question, disagree politely, or show uncertainty when relevant.\n"
-            "Keep the answer to 1-2 short sentences in plain text only. No bullet points. No markdown."
-        )
-        language_instruction = "Reply in French." if language == "fr" else "Reply in English."
-        user_prompt = (
-            f"Current office time: {self.time_engine.now_label()} ({self.time_engine.current_phase()}).\n"
-            f"Current project: {self.current_project}\n"
-            f"Latest idea wall topic: {idea_hint}\n"
-            f"Latest office event: {latest_event}\n"
-            f"Recent memory:\n{memory_text}\n"
-            f"Recent dialogue context:\n{recent_dialogue_text}\n"
-            f"User message: {user_message}\n"
-            f"{language_instruction}"
-        )
+        is_atlas = agent.id == "atlas"
+        if is_atlas:
+            if language == "fr":
+                headings = [
+                    "Insight stratégique:",
+                    "Action recommandée:",
+                    "Agents suggérés:",
+                    "Prochaine étape:",
+                ]
+                language_instruction = "Réponds en français."
+            else:
+                headings = [
+                    "Strategic Insight:",
+                    "Recommended Action:",
+                    "Suggested Agents:",
+                    "Next Step:",
+                ]
+                language_instruction = "Reply in English."
+
+            system_prompt = (
+                "You are Atlas, Product Chief of Staff for Aethos_io.\n"
+                "You provide strategic, direct, contextual guidance for the user.\n"
+                "Do not repeat or paraphrase the user question in your answer.\n"
+                "Do not use filler openers like: Mostly yes, Maybe, I think so.\n"
+                "Always use this exact 4-block format with headings:\n"
+                + "\n".join(headings)
+                + "\nKeep total output under 120 words. Plain text only."
+            )
+            user_prompt = (
+                f"Current office time: {self.time_engine.now_label()} ({self.time_engine.current_phase()}).\n"
+                f"Latest office snapshot:\n{self._atlas_team_snapshot(language)}\n"
+                f"Latest idea wall topic: {idea_hint}\n"
+                f"Latest office event: {latest_event}\n"
+                f"Recent dialogue context:\n{recent_dialogue_text}\n"
+                f"User message: {user_message}\n"
+                f"{language_instruction}"
+            )
+        else:
+            system_prompt = (
+                f"You are {agent.name}, a {agent.role} at Aethos_io.\n"
+                f"Personality: {', '.join(agent.personality)}.\n"
+                f"Conversation style: {agent.conversation_style}.\n"
+                "You are part of a living office simulation in a fictional AI startup.\n"
+                "Speak like a real coworker, not like an AI report.\n"
+                "Use natural language, short reactions, and concrete suggestions.\n"
+                "You may ask a question, disagree politely, or show uncertainty when relevant.\n"
+                "Keep the answer to 1-2 short sentences in plain text only. No bullet points. No markdown."
+            )
+            language_instruction = "Reply in French." if language == "fr" else "Reply in English."
+            user_prompt = (
+                f"Current office time: {self.time_engine.now_label()} ({self.time_engine.current_phase()}).\n"
+                f"Current project: {self.current_project}\n"
+                f"Latest idea wall topic: {idea_hint}\n"
+                f"Latest office event: {latest_event}\n"
+                f"Recent memory:\n{memory_text}\n"
+                f"Recent dialogue context:\n{recent_dialogue_text}\n"
+                f"User message: {user_message}\n"
+                f"{language_instruction}"
+            )
+
         response_text = self.llm.generate(system_prompt=system_prompt, user_prompt=user_prompt)
-        response_text = self._ensure_unique_line(
-            agent=agent,
-            candidate=response_text,
-            topic=user_message or self.current_project,
-            intent="answer",
-            language=language,
-            target_name="User",
-            in_turn=[],
-        )
+        if is_atlas:
+            user_lower = user_message.strip().lower()
+            missing_heading = any(heading not in response_text for heading in headings)
+            leaked_question = bool(user_lower) and user_lower in response_text.lower()
+            if missing_heading or leaked_question:
+                response_text = self._atlas_structured_fallback(language=language)
+        else:
+            response_text = self._ensure_unique_line(
+                agent=agent,
+                candidate=response_text,
+                topic=user_message or self.current_project,
+                intent="answer",
+                language=language,
+                target_name="User",
+                in_turn=[],
+            )
         timestamp_iso = datetime.now(timezone.utc).isoformat()
         user_chat_message = ChatMessage(
             speaker_id="user",

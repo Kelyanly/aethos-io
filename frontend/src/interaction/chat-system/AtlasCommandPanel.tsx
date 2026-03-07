@@ -63,7 +63,7 @@ export function AtlasCommandPanel({ conversations, onAskAtlas }: AtlasCommandPan
               className="rounded-lg border border-slate-200 bg-white/80 p-2 text-sm"
             >
               <p className="font-semibold text-slate-700">{item.speaker_name}</p>
-              <p className="text-slate-600">{item.text}</p>
+              <p className="whitespace-pre-wrap text-slate-600">{item.text}</p>
             </div>
           ))
         )}

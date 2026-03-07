@@ -84,3 +84,20 @@ Original prompt: Build a full local-first Aethos_io multi-agent office simulatio
   - frontend: `npm run build` (pass)
   - frontend: `npm run test -- --run` (pass)
   - visual: Playwright capture on `/playground` confirms `Agent Thoughts / Office Events / Team Relationships` row plus `Office Intelligence` row with reduced empty space.
+
+## 2026-03-07 (Atlas strategy + guidance panel)
+- Added `OfficeGuidelinesPanel` directly under `Members of the Aethos_io Team` to improve onboarding and fill the right-side void with actionable instructions.
+- Rebalanced the upper controls grid so the simulation remains primary and all control modules stay directly below it.
+- Enhanced `AtlasCommandPanel` rendering:
+  - strict `User ↔ Atlas` feed only (already in place),
+  - preserved multiline formatting (`whitespace-pre-wrap`) for structured strategic replies.
+- Upgraded backend Atlas logic in `SimulationEngine.talk_to_agent`:
+  - Atlas now uses a dedicated Chief-of-Staff prompt with strict response format:
+    - `Strategic Insight`
+    - `Recommended Action`
+    - `Suggested Agents`
+    - `Next Step`
+  - Added anti-echo behavior (prevents repeating/paraphrasing user question text).
+  - Added fallback structured response when the model output leaks the user prompt or misses required sections.
+  - Injected richer office snapshot context for Atlas (team size, active conversations, energy, most active agent, project/event context).
+- Added i18n copy for `How to Direct the AI Office` panel in EN/FR.

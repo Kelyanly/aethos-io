@@ -5,6 +5,7 @@ import { AgentPanel } from '../components/AgentPanel'
 import { ChatPanel } from '../components/ChatPanel'
 import { DebugPanel } from '../components/DebugPanel'
 import { EventPanel } from '../components/EventPanel'
+import { OfficeGuidelinesPanel } from '../components/OfficeGuidelinesPanel'
 import { OfficeIntelligencePanel } from '../components/OfficeIntelligencePanel'
 import { TimelineControl } from '../components/TimelineControl'
 import { EventControls } from '../interaction/event-system/EventControls'
@@ -113,28 +114,31 @@ export function PlaygroundPage() {
             </GlassPanel>
 
             <div className="grid items-start gap-5 xl:grid-cols-2">
-              <ModeToggle mode={mode} onChange={setMode} />
-              <AgentPanel
-                agents={simulation.agents}
-                selectedAgentId={selectedAgentId}
-                onSelect={(agentId) => selectAgent(agentId)}
-                onHire={hire}
-                onRemoveSelected={removeSelected}
-                onTriggerEvent={triggerEvent}
-              />
-
-              <TeamQuestionPanel
-                onAskTeam={askTeam}
-                onInjectIdea={injectIdeaToOffice}
-                onImproveProject={improveCurrentProject}
-              />
               <div className="space-y-3">
+                <ModeToggle mode={mode} onChange={setMode} />
+                <TeamQuestionPanel
+                  onAskTeam={askTeam}
+                  onInjectIdea={injectIdeaToOffice}
+                  onImproveProject={improveCurrentProject}
+                />
                 <MeetingControls
                   topics={simulation.meeting_topics}
                   onStartMeeting={launchMeeting}
                   onStartCoffeeChat={launchCoffeeChat}
                 />
                 <EventControls onTriggerEvent={triggerEvent} />
+              </div>
+
+              <div className="space-y-3">
+                <AgentPanel
+                  agents={simulation.agents}
+                  selectedAgentId={selectedAgentId}
+                  onSelect={(agentId) => selectAgent(agentId)}
+                  onHire={hire}
+                  onRemoveSelected={removeSelected}
+                  onTriggerEvent={triggerEvent}
+                />
+                <OfficeGuidelinesPanel />
               </div>
             </div>
           </section>
