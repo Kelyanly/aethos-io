@@ -63,3 +63,24 @@ Original prompt: Build a full local-first Aethos_io multi-agent office simulatio
   - backend: `python3 -m pytest` (pass)
   - frontend: `npm run build` (pass), `npm run test -- --run` (pass)
   - visual check: Playwright captures + no runtime page errors in headed snapshot script.
+
+## 2026-03-07 (layout + Atlas direct chat refinement)
+- Playground layout refactor to remove right-column dead space and keep simulation as primary:
+  - office map remains full-width at top.
+  - `Simulation Mode`, `Members`, `Team Interaction System`, `Meeting & Coffee Chat`, and `Event Trigger` now render directly under the simulation.
+  - lower dashboard reorganized into balanced grids (including a 3-column insights row) to eliminate large empty vertical gaps.
+- Atlas Command Center hard-filtered to strict `User ↔ Atlas` conversation history:
+  - only conversations with sole participant `atlas` and at least one user message are shown.
+  - only `user` and `atlas` speakers are rendered in that panel.
+  - Atlas input uses send-lock state to keep request/response flow clean while awaiting reply.
+- Added new `OfficeIntelligencePanel` widget with simulation summary metrics:
+  - most active agent
+  - focus topic
+  - team mood
+  - conversations, ideas, evolving projects
+  - strategic insight line derived from current simulation signals.
+- Added i18n keys for the Office Intelligence panel in both `locales/en.json` and `locales/fr.json`.
+- Validation rerun:
+  - frontend: `npm run build` (pass)
+  - frontend: `npm run test -- --run` (pass)
+  - visual: Playwright capture on `/playground` confirms `Agent Thoughts / Office Events / Team Relationships` row plus `Office Intelligence` row with reduced empty space.

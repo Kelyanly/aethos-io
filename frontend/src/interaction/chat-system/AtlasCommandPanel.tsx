@@ -13,21 +13,40 @@ interface AtlasCommandPanelProps {
 export function AtlasCommandPanel({ conversations, onAskAtlas }: AtlasCommandPanelProps) {
   const { t } = useTranslation()
   const [message, setMessage] = useState('')
+  const [isSending, setIsSending] = useState(false)
 
   const atlasMessages = useMemo(() => {
     return conversations
-      .filter((conversation) => conversation.participants.includes('atlas'))
-      .flatMap((conversation) => conversation.messages)
-      .slice(0, 12)
-      .reverse()
+      // Keep this panel strictly 1:1 (User <-> Atlas), no team messages.
+      .filter(
+        (conversation) =>
+          conversation.participants.length === 1 &&
+          conversation.participants[0] === 'atlas' &&
+          conversation.messages.some((entry) => entry.speaker_id === 'user'),
+      )
+      .flatMap((conversation) =>
+        conversation.messages.filter(
+          (message) => message.speaker_id === 'atlas' || message.speaker_id === 'user',
+        ),
+      )
+      .sort(
+        (left, right) =>
+          new Date(right.timestamp_iso).getTime() - new Date(left.timestamp_iso).getTime(),
+      )
+      .slice(0, 14)
   }, [conversations])
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const normalized = message.trim()
     if (!normalized) return
-    await onAskAtlas(normalized)
-    setMessage('')
+    setIsSending(true)
+    try {
+      await onAskAtlas(normalized)
+      setMessage('')
+    } finally {
+      setIsSending(false)
+    }
   }
 
   return (
@@ -56,8 +75,11 @@ export function AtlasCommandPanel({ conversations, onAskAtlas }: AtlasCommandPan
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           placeholder={t('atlas_placeholder')}
+          disabled={isSending}
         />
-        <Button type="submit">{t('atlas_send')}</Button>
+        <Button type="submit" disabled={isSending}>
+          {isSending ? `${t('atlas_send')}...` : t('atlas_send')}
+        </Button>
       </form>
     </GlassPanel>
   )

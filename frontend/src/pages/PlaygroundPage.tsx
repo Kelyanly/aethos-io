@@ -5,6 +5,7 @@ import { AgentPanel } from '../components/AgentPanel'
 import { ChatPanel } from '../components/ChatPanel'
 import { DebugPanel } from '../components/DebugPanel'
 import { EventPanel } from '../components/EventPanel'
+import { OfficeIntelligencePanel } from '../components/OfficeIntelligencePanel'
 import { TimelineControl } from '../components/TimelineControl'
 import { EventControls } from '../interaction/event-system/EventControls'
 import { AtlasCommandPanel } from '../interaction/chat-system/AtlasCommandPanel'
@@ -80,7 +81,7 @@ export function PlaygroundPage() {
   }, [deferredConversations])
 
   return (
-    <div className="space-y-3">
+    <div className="mx-auto w-full max-w-[1400px] space-y-5 px-2 sm:px-4">
       <header className="space-y-2">
         <h1 className="text-4xl font-semibold tracking-tight text-slate-900">{t('playground_title')}</h1>
         <p className="max-w-3xl text-slate-600">{t('playground_intro')}</p>
@@ -96,25 +97,22 @@ export function PlaygroundPage() {
         </GlassPanel>
       ) : (
         <>
-          <section className="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
-            <div className="space-y-3">
-              <GlassPanel className="relative overflow-hidden">
-                <OfficeWorld
-                  agents={simulation.agents}
-                  zones={simulation.zones}
-                  selectedAgentId={selectedAgentId}
-                  speechByAgentId={speechByAgentId}
-                  phase={simulation.phase}
-                  onAgentSelect={(agentId) => {
-                    startTransition(() => selectAgent(agentId))
-                  }}
-                  onZoneSelect={(zoneName) => setSelectedZoneName(zoneName)}
-                />
-              </GlassPanel>
-              <AgentThoughtsPanel agent={selectedAgent} />
-            </div>
+          <section className="space-y-4">
+            <GlassPanel className="relative overflow-hidden">
+              <OfficeWorld
+                agents={simulation.agents}
+                zones={simulation.zones}
+                selectedAgentId={selectedAgentId}
+                speechByAgentId={speechByAgentId}
+                phase={simulation.phase}
+                onAgentSelect={(agentId) => {
+                  startTransition(() => selectAgent(agentId))
+                }}
+                onZoneSelect={(zoneName) => setSelectedZoneName(zoneName)}
+              />
+            </GlassPanel>
 
-            <div className="space-y-3">
+            <div className="grid items-start gap-5 xl:grid-cols-2">
               <ModeToggle mode={mode} onChange={setMode} />
               <AgentPanel
                 agents={simulation.agents}
@@ -124,51 +122,57 @@ export function PlaygroundPage() {
                 onRemoveSelected={removeSelected}
                 onTriggerEvent={triggerEvent}
               />
+
               <TeamQuestionPanel
                 onAskTeam={askTeam}
                 onInjectIdea={injectIdeaToOffice}
                 onImproveProject={improveCurrentProject}
               />
-              <MeetingControls
-                topics={simulation.meeting_topics}
-                onStartMeeting={launchMeeting}
-                onStartCoffeeChat={launchCoffeeChat}
-              />
-              <EventControls onTriggerEvent={triggerEvent} />
+              <div className="space-y-3">
+                <MeetingControls
+                  topics={simulation.meeting_topics}
+                  onStartMeeting={launchMeeting}
+                  onStartCoffeeChat={launchCoffeeChat}
+                />
+                <EventControls onTriggerEvent={triggerEvent} />
+              </div>
             </div>
           </section>
 
-          <section className="grid items-start gap-4 lg:grid-cols-[1.1fr_1fr_0.9fr]">
-            <div className="space-y-3">
-              <AtlasCommandPanel conversations={deferredConversations} onAskAtlas={talkToAtlas} />
-              <ChatPanel selectedAgent={selectedAgent} conversations={deferredConversations} onSend={talk} />
-            </div>
-            <div className="space-y-3">
-              <EventPanel events={simulation.events} />
-              <IdeaWallPanel ideas={simulation.idea_wall} />
-              <GlassPanel title={t('panel_report_title')}>
-                <p className="whitespace-pre-wrap text-sm leading-7 text-slate-700">{simulation.daily_report}</p>
-                <div className="mt-4 border-t border-slate-200 pt-3">
-                  <p className="text-xs uppercase tracking-[0.1em] text-slate-500">{t('label_projects')}</p>
-                  <ul className="mt-2 space-y-1 text-sm text-slate-700">
-                    {simulation.projects.map((project, index) => (
-                      <li key={`${project}-${index}`}>• {project}</li>
-                    ))}
-                  </ul>
-                </div>
-              </GlassPanel>
-            </div>
-            <div className="space-y-3">
-              <RelationshipGraphPanel agents={simulation.agents} edges={simulation.relationships} />
-              <ZoneDetailsPanel zone={selectedZone} agents={simulation.agents} />
-              <DebugPanel debug={simulation.debug} />
-              <GlassPanel title={t('projects_current_title')}>
-                <p className="text-lg font-semibold text-slate-900">{simulation.current_project}</p>
-                <p className="mt-2 whitespace-pre-wrap rounded-lg border border-slate-200 bg-white/80 p-3 text-sm text-slate-700">
-                  {simulation.story_share_text}
-                </p>
-              </GlassPanel>
-            </div>
+          <section className="grid auto-rows-[minmax(120px,auto)] items-start gap-5 xl:grid-cols-3">
+            <AgentThoughtsPanel agent={selectedAgent} />
+            <EventPanel events={simulation.events} />
+            <RelationshipGraphPanel agents={simulation.agents} edges={simulation.relationships} />
+
+            <OfficeIntelligencePanel simulation={simulation} />
+            <IdeaWallPanel ideas={simulation.idea_wall} />
+            <ZoneDetailsPanel zone={selectedZone} agents={simulation.agents} />
+          </section>
+
+          <section className="grid items-start gap-5 xl:grid-cols-2">
+            <AtlasCommandPanel conversations={deferredConversations} onAskAtlas={talkToAtlas} />
+            <ChatPanel selectedAgent={selectedAgent} conversations={deferredConversations} onSend={talk} />
+
+            <GlassPanel title={t('panel_report_title')}>
+              <p className="whitespace-pre-wrap text-sm leading-7 text-slate-700">{simulation.daily_report}</p>
+              <div className="mt-4 border-t border-slate-200 pt-3">
+                <p className="text-xs uppercase tracking-[0.1em] text-slate-500">{t('label_projects')}</p>
+                <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                  {simulation.projects.map((project, index) => (
+                    <li key={`${project}-${index}`}>• {project}</li>
+                  ))}
+                </ul>
+              </div>
+            </GlassPanel>
+
+            <GlassPanel title={t('projects_current_title')}>
+              <p className="text-lg font-semibold text-slate-900">{simulation.current_project}</p>
+              <p className="mt-2 whitespace-pre-wrap rounded-lg border border-slate-200 bg-white/80 p-3 text-sm text-slate-700">
+                {simulation.story_share_text}
+              </p>
+            </GlassPanel>
+
+            <DebugPanel debug={simulation.debug} />
           </section>
 
           <div className="grid">
