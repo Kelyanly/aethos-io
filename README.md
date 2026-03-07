@@ -466,6 +466,20 @@ npm run dev -- --host 127.0.0.1 --port 5176
 
 Then open: `http://127.0.0.1:5176`
 
+## Latest Changes (2026-03-07)
+
+- Stabilized simulation pacing in backend engine:
+  - conversations now run with randomized cooldown (`8–12s`) instead of fixed rapid loop
+  - office events now run on a scheduled cadence (`~30s`) instead of random trigger each tick
+- Improved refresh continuity in frontend store:
+  - simulation snapshot is persisted to `localStorage`
+  - UI state (`language`, selected agent, autoplay, speed, mode) is persisted and restored
+  - hydrate flow now restores cached state first, then syncs with backend state
+- Reduced playground layout jitter:
+  - normalized grid auto-row sizing
+  - constrained long content areas with scroll containers and stable minimum panel heights
+- Atlas panel remains strict `User ↔ Atlas` and is not mixed with other agent messages.
+
 ## Environment Variables (Optional)
 
 Backend (defaults are already set for local dev):
