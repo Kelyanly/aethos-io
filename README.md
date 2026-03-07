@@ -12,6 +12,26 @@ Most AI demos are single-chat interactions. Aethos_io explores what happens when
 - conversations and events evolve over simulated office time
 - users can intervene as a director (meetings, ideas, hires, events)
 
+## Simulation Stability Model
+
+The runtime follows a state-first architecture:
+
+- backend simulation engine mutates state
+- frontend only renders state snapshots
+- no UI-side regeneration of conversations/events per render
+
+To reduce jitter and repetition:
+
+- movement updates on each simulation tick
+- conversations are scheduled with an 8–12s cooldown window
+- office events are scheduled around every 30s
+
+To avoid reset behavior on browser refresh:
+
+- frontend persists latest simulation snapshot in `localStorage`
+- UI controls (`mode`, `autoplay`, `speed`, selected agent, language) are also persisted
+- `hydrate()` restores cached state first, then syncs with backend state
+
 ## Design System
 
 The office simulation follows a structured design system defined in the **Aethos Office Simulation Design Guidelines** section below.  

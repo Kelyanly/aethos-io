@@ -143,7 +143,7 @@ export function PlaygroundPage() {
             </div>
           </section>
 
-          <section className="grid auto-rows-[minmax(120px,auto)] items-start gap-5 xl:grid-cols-3">
+          <section className="grid auto-rows-[minmax(220px,auto)] gap-5 xl:grid-cols-3">
             <AgentThoughtsPanel agent={selectedAgent} />
             <EventPanel events={simulation.events} />
             <RelationshipGraphPanel agents={simulation.agents} edges={simulation.relationships} />
@@ -153,15 +153,17 @@ export function PlaygroundPage() {
             <ZoneDetailsPanel zone={selectedZone} agents={simulation.agents} />
           </section>
 
-          <section className="grid items-start gap-5 xl:grid-cols-2">
+          <section className="grid auto-rows-[minmax(260px,auto)] gap-5 xl:grid-cols-2">
             <AtlasCommandPanel conversations={deferredConversations} onAskAtlas={talkToAtlas} />
             <ChatPanel selectedAgent={selectedAgent} conversations={deferredConversations} onSend={talk} />
 
-            <GlassPanel title={t('panel_report_title')}>
-              <p className="whitespace-pre-wrap text-sm leading-7 text-slate-700">{simulation.daily_report}</p>
+            <GlassPanel title={t('panel_report_title')} className="min-h-[280px]">
+              <p className="max-h-56 overflow-y-auto whitespace-pre-wrap pr-1 text-sm leading-7 text-slate-700">
+                {simulation.daily_report}
+              </p>
               <div className="mt-4 border-t border-slate-200 pt-3">
                 <p className="text-xs uppercase tracking-[0.1em] text-slate-500">{t('label_projects')}</p>
-                <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                <ul className="mt-2 max-h-28 space-y-1 overflow-y-auto pr-1 text-sm text-slate-700">
                   {simulation.projects.map((project, index) => (
                     <li key={`${project}-${index}`}>• {project}</li>
                   ))}
@@ -169,9 +171,9 @@ export function PlaygroundPage() {
               </div>
             </GlassPanel>
 
-            <GlassPanel title={t('projects_current_title')}>
+            <GlassPanel title={t('projects_current_title')} className="min-h-[280px]">
               <p className="text-lg font-semibold text-slate-900">{simulation.current_project}</p>
-              <p className="mt-2 whitespace-pre-wrap rounded-lg border border-slate-200 bg-white/80 p-3 text-sm text-slate-700">
+              <p className="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-white/80 p-3 pr-1 text-sm text-slate-700">
                 {simulation.story_share_text}
               </p>
             </GlassPanel>

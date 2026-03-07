@@ -49,21 +49,93 @@ interface SimulationStore {
 
 const OFFICE_START_MINUTE = 8 * 60
 const OFFICE_END_MINUTE = 18 * 60
+const UI_STORAGE_KEY = 'aethos.office.ui.v1'
+const SIMULATION_STORAGE_KEY = 'aethos.office.state.v1'
 
-function getBrusselsClock() {
-  const formatter = new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'Europe/Brussels',
-  })
-  const parts = formatter.formatToParts(new Date())
-  const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? '8')
-  const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? '0')
-  return {
-    hour: Number.isNaN(hour) ? 8 : hour,
-    minute: Number.isNaN(minute) ? 0 : minute,
+interface PersistedUiState {
+  language: LanguageCode
+  selectedAgentId: string | null
+  isAutoPlay: boolean
+  simulationSpeed: 1 | 2 | 4
+  mode: InteractionMode
+}
+
+interface PersistedSimulationSnapshot {
+  simulation: SimulationState
+  savedAtIso: string
+}
+
+const DEFAULT_UI_STATE: PersistedUiState = {
+  language: 'en',
+  selectedAgentId: null,
+  isAutoPlay: true,
+  simulationSpeed: 1,
+  mode: 'director',
+}
+
+function canUseStorage() {
+  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
+}
+
+function readStoredJson<T>(key: string): T | null {
+  if (!canUseStorage()) return null
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (!raw) return null
+    return JSON.parse(raw) as T
+  } catch {
+    return null
   }
+}
+
+function writeStoredJson(key: string, value: unknown): void {
+  if (!canUseStorage()) return
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Ignore storage write errors so simulation keeps running.
+  }
+}
+
+function normalizeSimulationSpeed(value: unknown): 1 | 2 | 4 {
+  return value === 2 || value === 4 ? value : 1
+}
+
+function normalizeMode(value: unknown): InteractionMode {
+  return value === 'spectator' || value === 'director' ? value : 'director'
+}
+
+function normalizeLanguage(value: unknown): LanguageCode {
+  return value === 'fr' ? 'fr' : 'en'
+}
+
+function loadPersistedUiState(): PersistedUiState {
+  const stored = readStoredJson<Partial<PersistedUiState>>(UI_STORAGE_KEY)
+  if (!stored) return DEFAULT_UI_STATE
+  return {
+    language: normalizeLanguage(stored.language),
+    selectedAgentId: typeof stored.selectedAgentId === 'string' ? stored.selectedAgentId : null,
+    isAutoPlay: stored.isAutoPlay ?? DEFAULT_UI_STATE.isAutoPlay,
+    simulationSpeed: normalizeSimulationSpeed(stored.simulationSpeed),
+    mode: normalizeMode(stored.mode),
+  }
+}
+
+function loadPersistedSimulation(): SimulationState | null {
+  const stored = readStoredJson<PersistedSimulationSnapshot>(SIMULATION_STORAGE_KEY)
+  if (!stored?.simulation) return null
+  return stored.simulation
+}
+
+function persistSimulation(simulation: SimulationState): void {
+  writeStoredJson(SIMULATION_STORAGE_KEY, {
+    simulation,
+    savedAtIso: new Date().toISOString(),
+  } satisfies PersistedSimulationSnapshot)
+}
+
+function persistUiState(state: PersistedUiState): void {
+  writeStoredJson(UI_STORAGE_KEY, state)
 }
 
 function alignSelection(
@@ -73,29 +145,53 @@ function alignSelection(
   return simulation.agents.find((agent) => agent.id === previousSelection)?.id ?? simulation.agents[0]?.id ?? null
 }
 
+const persistedUiState = loadPersistedUiState()
+const persistedSimulation = loadPersistedSimulation()
+
 export const useSimulationStore = create<SimulationStore>((set, get) => ({
-  language: 'en',
-  simulation: null,
-  selectedAgentId: null,
+  language: persistedUiState.language,
+  simulation: persistedSimulation,
+  selectedAgentId: persistedSimulation
+    ? alignSelection(persistedUiState.selectedAgentId, persistedSimulation)
+    : persistedUiState.selectedAgentId,
   isLoading: false,
-  isAutoPlay: true,
-  simulationSpeed: 1,
-  mode: 'director',
+  isAutoPlay: persistedUiState.isAutoPlay,
+  simulationSpeed: persistedUiState.simulationSpeed,
+  mode: persistedUiState.mode,
   error: null,
 
   hydrate: async () => {
     set({ isLoading: true, error: null })
+    const cachedSimulation = loadPersistedSimulation()
+    if (cachedSimulation) {
+      const cachedSelection = alignSelection(get().selectedAgentId, cachedSimulation)
+      set({
+        simulation: cachedSimulation,
+        selectedAgentId: cachedSelection,
+      })
+      persistUiState({
+        language: get().language,
+        selectedAgentId: cachedSelection,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
+    }
     try {
       const language = get().language
-      const brusselsClock = getBrusselsClock()
-      const simulation = await setSimulationTime(
-        brusselsClock.hour,
-        brusselsClock.minute,
+      const simulation = await fetchSimulationState(language)
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
         language,
-      )
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
       set({
         simulation,
-        selectedAgentId: alignSelection(get().selectedAgentId, simulation),
+        selectedAgentId,
         isLoading: false,
       })
     } catch (error) {
@@ -107,9 +203,18 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     set({ language, isLoading: true, error: null })
     try {
       const simulation = await fetchSimulationState(language)
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
       set({
         simulation,
-        selectedAgentId: alignSelection(get().selectedAgentId, simulation),
+        selectedAgentId,
         isLoading: false,
       })
     } catch (error) {
@@ -117,14 +222,32 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     }
   },
 
-  selectAgent: (agentId) => set({ selectedAgentId: agentId }),
+  selectAgent: (agentId) => {
+    persistUiState({
+      language: get().language,
+      selectedAgentId: agentId,
+      isAutoPlay: get().isAutoPlay,
+      simulationSpeed: get().simulationSpeed,
+      mode: get().mode,
+    })
+    set({ selectedAgentId: agentId })
+  },
 
   tick: async (minutes = 10) => {
     try {
       const simulation = await tickSimulation(minutes, get().language)
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language: get().language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
       set({
         simulation,
-        selectedAgentId: alignSelection(get().selectedAgentId, simulation),
+        selectedAgentId,
         error: null,
       })
     } catch (error) {
@@ -143,9 +266,18 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
         minute % 60,
         get().language,
       )
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language: get().language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
       set({
         simulation,
-        selectedAgentId: alignSelection(get().selectedAgentId, simulation),
+        selectedAgentId,
         error: null,
       })
     } catch (error) {
@@ -156,7 +288,16 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   triggerEvent: async () => {
     try {
       const simulation = await triggerRandomEvent(get().language)
-      set({ simulation, error: null })
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language: get().language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
+      set({ simulation, selectedAgentId, error: null })
     } catch (error) {
       set({ error: (error as Error).message })
     }
@@ -167,7 +308,16 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     if (!selectedAgentId) return
     try {
       const simulation = await talkToAgent(selectedAgentId, message, get().language)
-      set({ simulation, error: null })
+      const resolvedSelection = alignSelection(selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language: get().language,
+        selectedAgentId: resolvedSelection,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
+      set({ simulation, selectedAgentId: resolvedSelection, error: null })
     } catch (error) {
       set({ error: (error as Error).message })
     }
@@ -178,9 +328,18 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     if (!normalized) return
     try {
       const simulation = await talkToAgent('atlas', normalized, get().language)
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language: get().language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
       set({
         simulation,
-        selectedAgentId: alignSelection(get().selectedAgentId, simulation),
+        selectedAgentId,
         error: null,
       })
     } catch (error) {
@@ -197,7 +356,16 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
           ? 'Que devrait construire Aethos_io ensuite ?'
           : 'What should Aethos_io build next?')
       const simulation = await askTeamQuestion(normalized, language)
-      set({ simulation, error: null })
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
+      set({ simulation, selectedAgentId, error: null })
     } catch (error) {
       set({ error: (error as Error).message })
     }
@@ -212,7 +380,16 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
           ? "Créer un assistant de recherche IA pour l'équipe"
           : 'Build an AI research assistant for the team')
       const simulation = await injectIdea(normalized, language)
-      set({ simulation, error: null })
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
+      set({ simulation, selectedAgentId, error: null })
     } catch (error) {
       set({ error: (error as Error).message })
     }
@@ -223,7 +400,16 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       const language = get().language
       const normalized = topic.trim() || (language === 'fr' ? 'Roadmap produit' : 'Product roadmap')
       const simulation = await startMeeting(normalized, language)
-      set({ simulation, error: null })
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
+      set({ simulation, selectedAgentId, error: null })
     } catch (error) {
       set({ error: (error as Error).message })
     }
@@ -232,7 +418,16 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   launchCoffeeChat: async () => {
     try {
       const simulation = await startCoffeeChat(get().language)
-      set({ simulation, error: null })
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language: get().language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
+      set({ simulation, selectedAgentId, error: null })
     } catch (error) {
       set({ error: (error as Error).message })
     }
@@ -247,7 +442,16 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
           ? 'Rendre le produit plus clair et utile pour les utilisateurs.'
           : 'Make the product clearer and more useful for users.')
       const simulation = await improveProject(normalized, language)
-      set({ simulation, error: null })
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
+      set({ simulation, selectedAgentId, error: null })
     } catch (error) {
       set({ error: (error as Error).message })
     }
@@ -258,9 +462,18 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       const beforeIds = new Set(get().simulation?.agents.map((agent) => agent.id) ?? [])
       const simulation = await hireAgent(name, role)
       const newlyHired = simulation.agents.find((agent) => !beforeIds.has(agent.id))
+      const selectedAgentId = newlyHired?.id ?? alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language: get().language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
       set({
         simulation,
-        selectedAgentId: newlyHired?.id ?? alignSelection(get().selectedAgentId, simulation),
+        selectedAgentId,
         error: null,
       })
     } catch (error) {
@@ -273,9 +486,18 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     if (!selectedAgentId) return
     try {
       const simulation = await removeAgent(selectedAgentId)
+      const nextSelectedAgentId = simulation.agents[0]?.id ?? null
+      persistSimulation(simulation)
+      persistUiState({
+        language: get().language,
+        selectedAgentId: nextSelectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
       set({
         simulation,
-        selectedAgentId: simulation.agents[0]?.id ?? null,
+        selectedAgentId: nextSelectedAgentId,
         error: null,
       })
     } catch (error) {
@@ -283,11 +505,38 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     }
   },
 
-  setAutoPlay: (enabled) => set({ isAutoPlay: enabled }),
-  setSimulationSpeed: (speed) => set({ simulationSpeed: speed }),
-  setMode: (mode) =>
+  setAutoPlay: (enabled) => {
+    persistUiState({
+      language: get().language,
+      selectedAgentId: get().selectedAgentId,
+      isAutoPlay: enabled,
+      simulationSpeed: get().simulationSpeed,
+      mode: get().mode,
+    })
+    set({ isAutoPlay: enabled })
+  },
+  setSimulationSpeed: (speed) => {
+    persistUiState({
+      language: get().language,
+      selectedAgentId: get().selectedAgentId,
+      isAutoPlay: get().isAutoPlay,
+      simulationSpeed: speed,
+      mode: get().mode,
+    })
+    set({ simulationSpeed: speed })
+  },
+  setMode: (mode) => {
+    const nextAutoPlay = mode === 'spectator' ? true : get().isAutoPlay
+    persistUiState({
+      language: get().language,
+      selectedAgentId: get().selectedAgentId,
+      isAutoPlay: nextAutoPlay,
+      simulationSpeed: get().simulationSpeed,
+      mode,
+    })
     set({
       mode,
-      isAutoPlay: mode === 'spectator' ? true : get().isAutoPlay,
-    }),
+      isAutoPlay: nextAutoPlay,
+    })
+  },
 }))

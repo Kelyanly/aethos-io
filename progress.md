@@ -106,3 +106,23 @@ Original prompt: Build a full local-first Aethos_io multi-agent office simulatio
   - added `shared/config/office_design.json` (design + palette + animation rules).
   - added README `Design System` section + full `Aethos Office Simulation Design Guidelines` section with links.
 - Added frontend runtime design token module `frontend/src/world/officeDesignConfig.ts` and wired key world renderer colors/palettes through it in `frontend/src/world/officeScene.ts` (floor/corridor/room/furniture/zone overlays + speech bubble style + randomized agent palette arrays).
+
+## 2026-03-07 (simulation stability pass)
+- Refactored simulation pacing in `backend/simulation/engine.py`:
+  - auto-conversation interval moved from fixed `3s` to randomized `8–12s`.
+  - random per-tick event spam removed; events now run on a scheduled cadence (`~30s`) via `next_event_due_at`.
+  - manual event trigger now reschedules next automatic event to avoid immediate follow-up spam.
+- Refactored frontend hydration/state persistence in `frontend/src/store/simulationStore.ts`:
+  - `hydrate()` now fetches simulation state (no forced `setSimulationTime` reset on refresh).
+  - added localStorage persistence for simulation snapshot and UI controls (`language`, `selectedAgentId`, `isAutoPlay`, `simulationSpeed`, `mode`).
+  - all interaction actions now persist both simulation and UI continuity after updates.
+- Reduced Playground layout jitter and empty gaps in `frontend/src/pages/PlaygroundPage.tsx`:
+  - normalized grid auto-row minimums for dashboard sections.
+  - added bounded scroll regions and minimum card heights for report/project cards to prevent jumping content.
+- Documentation updated:
+  - added `Simulation Stability Model` section in `README.md` (state-first loop + cadence + refresh persistence behavior).
+- Validation rerun:
+  - backend: `python3 -m pytest` (pass)
+  - frontend: `npm run test -- --run` (pass)
+  - frontend: `npm run build` (pass)
+  - Playwright runtime loop: latest screenshots `output/web-game/shot-0.png`, `output/web-game/shot-1.png`.

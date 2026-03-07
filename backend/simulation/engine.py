@@ -172,7 +172,9 @@ RECENT_UTTERANCE_WINDOW = 180
 AGENT_UTTERANCE_WINDOW = 24
 ATLAS_HUDDLE_INTERVAL_SECONDS = 180
 ATLAS_HUDDLE_DURATION_SECONDS = 10
-AUTO_CONVERSATION_INTERVAL_SECONDS = 3
+AUTO_CONVERSATION_MIN_INTERVAL_SECONDS = 8
+AUTO_CONVERSATION_MAX_INTERVAL_SECONDS = 12
+AUTO_EVENT_INTERVAL_SECONDS = 30
 
 ROLE_WORD_BANK_EN: dict[str, dict[str, list[str]]] = {
     "AI Engineer": {
@@ -266,6 +268,7 @@ class SimulationEngine:
         self.last_atlas_huddle_at: datetime | None = None
         self.atlas_huddle_until: datetime | None = None
         self.next_conversation_due_at: datetime = datetime.now(timezone.utc)
+        self.next_event_due_at: datetime = datetime.now(timezone.utc)
         self.team_orchestrator = TeamOrchestrator()
         self.latest_mission: MissionPlan | None = None
         self.conversation_dataset: ConversationDataset | None = None
@@ -285,6 +288,7 @@ class SimulationEngine:
             forced_topic="Daily office sync",
         )
         self._schedule_next_conversation(datetime.now(timezone.utc))
+        self._schedule_next_event(datetime.now(timezone.utc))
 
     def _place_agents_initially(self) -> None:
         occupied_tiles: set[tuple[int, int]] = set()
@@ -736,10 +740,20 @@ class SimulationEngine:
         return selected[:MAX_DISCUSSION_AGENTS]
 
     def _schedule_next_conversation(self, now_utc: datetime) -> None:
-        self.next_conversation_due_at = now_utc + timedelta(seconds=AUTO_CONVERSATION_INTERVAL_SECONDS)
+        conversation_delay_seconds = self.rng.randint(
+            AUTO_CONVERSATION_MIN_INTERVAL_SECONDS,
+            AUTO_CONVERSATION_MAX_INTERVAL_SECONDS,
+        )
+        self.next_conversation_due_at = now_utc + timedelta(seconds=conversation_delay_seconds)
 
     def _conversation_due(self, now_utc: datetime) -> bool:
         return now_utc >= self.next_conversation_due_at
+
+    def _schedule_next_event(self, now_utc: datetime) -> None:
+        self.next_event_due_at = now_utc + timedelta(seconds=AUTO_EVENT_INTERVAL_SECONDS)
+
+    def _event_due(self, now_utc: datetime) -> bool:
+        return now_utc >= self.next_event_due_at
 
     def _collaboration_topic_candidates(self, participants: list[AgentProfile]) -> list[str]:
         candidates: list[str] = []
@@ -1693,9 +1707,10 @@ class SimulationEngine:
         huddle_active = self._atlas_huddle_active(now_utc) or atlas_huddle_conversation is not None
 
         event: OfficeEvent | None = None
-        if self.rng.random() < 0.35:
+        if self._event_due(now_utc):
             event = generate_event(self.rng)
             self._add_event(event)
+            self._schedule_next_event(now_utc)
 
         conversation: Conversation | None = atlas_huddle_conversation
         if conversation is None and self._conversation_due(now_utc):
@@ -2011,6 +2026,7 @@ class SimulationEngine:
     def trigger_manual_event(self) -> OfficeEvent:
         event = generate_event(self.rng)
         self._add_event(event)
+        self._schedule_next_event(datetime.now(timezone.utc))
         return event
 
     def hire_agent(self, name: str, role: str) -> AgentProfile:
