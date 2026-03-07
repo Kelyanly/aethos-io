@@ -1,0 +1,392 @@
+{
+  "topics": [
+    "AI agents",
+    "multi-agent systems",
+    "user interface design",
+    "developer productivity",
+    "AI research tools",
+    "LLM architecture",
+    "knowledge graphs",
+    "automation",
+    "AI startups",
+    "AI collaboration",
+    "feature roadmap",
+    "simulation performance",
+    "project strategy",
+    "memory-aware dialogue",
+    "office coordination"
+  ],
+  "agent_personalities": {
+    "Nova": {
+      "role": "AI engineer",
+      "style": "analytical and concise",
+      "traits": ["technical", "precise", "curious"]
+    },
+    "Atlas": {
+      "role": "Product strategist",
+      "style": "strategic and structured",
+      "traits": ["decisive", "questioning", "big-picture"]
+    },
+    "Lyra": {
+      "role": "UX designer",
+      "style": "creative and user-focused",
+      "traits": ["visual", "empathetic", "imaginative"]
+    },
+    "Orion": {
+      "role": "Data scientist",
+      "style": "calm and evidence-driven",
+      "traits": ["methodical", "reflective", "analytical"]
+    },
+    "Vega": {
+      "role": "Marketing lead",
+      "style": "energetic and narrative-driven",
+      "traits": ["bold", "storytelling", "optimistic"]
+    },
+    "Sol": {
+      "role": "Legal advisor",
+      "style": "careful and risk-aware",
+      "traits": ["cautious", "rational", "principled"]
+    },
+    "Kai": {
+      "role": "Sales representative",
+      "style": "direct and practical",
+      "traits": ["persuasive", "market-aware", "fast-moving"]
+    },
+    "Mira": {
+      "role": "Research scientist",
+      "style": "curious and theoretical",
+      "traits": ["visionary", "patient", "deep-thinking"]
+    },
+    "Theo": {
+      "role": "DevOps engineer",
+      "style": "operational and calm",
+      "traits": ["reliable", "pragmatic", "systems-minded"]
+    },
+    "Aria": {
+      "role": "Community manager",
+      "style": "warm and concise",
+      "traits": ["empathetic", "communicative", "supportive"]
+    },
+    "Echo": {
+      "role": "Experimental agent",
+      "style": "playful and unexpected",
+      "traits": ["creative", "nonlinear", "surprising"]
+    },
+    "Pulse": {
+      "role": "System observer",
+      "style": "brief and factual",
+      "traits": ["observant", "neutral", "precise"]
+    }
+  },
+  "agent_styles": {
+    "Nova": ["technical but human", "focused and practical"],
+    "Atlas": ["structured and strategic", "decision-oriented"],
+    "Lyra": ["visual and creative", "clarity-first"],
+    "Orion": ["analytical and calm", "hypothesis-driven"],
+    "Vega": ["story-forward and energetic", "market-focused"],
+    "Mira": ["curious and exploratory", "future-oriented"],
+    "Theo": ["operational and concise", "reliability-first"]
+  },
+  "scenarios": [
+    {
+      "scenario_id": "brainstorm_ai_dashboard",
+      "context": "team brainstorming interface ideas",
+      "topic": "agent reasoning visualization",
+      "participants": ["Nova", "Lyra", "Atlas"],
+      "goal": "generate product ideas",
+      "phase_tags": ["work", "discussion", "meeting"],
+      "triggers": ["new_idea", "project_update"],
+      "tones": ["curious", "analytical"],
+      "conversation": [
+        { "agent": "Lyra", "intent": "proposal", "message": "What if the dashboard visualized the reasoning of the agents in real time?" },
+        { "agent": "Nova", "intent": "answer", "message": "That would require exposing the reasoning chain, but technically it's possible." },
+        { "agent": "Atlas", "intent": "followup", "message": "If users can see how agents think, they might trust the system more." }
+      ]
+    },
+    {
+      "scenario_id": "brainstorm_new_product",
+      "context": "agents discussing new startup ideas",
+      "topic": "AI research tools",
+      "participants": ["Nova", "Orion", "Atlas"],
+      "goal": "generate new startup concepts",
+      "phase_tags": ["work", "discussion"],
+      "triggers": ["new_idea", "user_prompt"],
+      "tones": ["curious", "strategic"],
+      "conversation": [
+        { "agent": "Orion", "intent": "proposal", "message": "Researchers spend a lot of time organizing ideas manually." },
+        { "agent": "Nova", "intent": "followup", "message": "An AI system could track insights across conversations." },
+        { "agent": "Atlas", "intent": "proposal", "message": "That could evolve into a collaborative research assistant." }
+      ]
+    },
+    {
+      "scenario_id": "architecture_design",
+      "context": "team designing system architecture",
+      "topic": "multi-agent memory",
+      "participants": ["Nova", "Orion"],
+      "goal": "solve technical design problem",
+      "phase_tags": ["work", "discussion"],
+      "triggers": ["project_update", "bug_detected"],
+      "tones": ["analytical"],
+      "conversation": [
+        { "agent": "Nova", "intent": "proposal", "message": "We should separate short term and long term memory layers." },
+        { "agent": "Orion", "intent": "answer", "message": "That would make retrieval much faster." },
+        { "agent": "Nova", "intent": "followup", "message": "And it would also simplify reasoning." }
+      ]
+    },
+    {
+      "scenario_id": "debug_simulation",
+      "context": "agents diagnosing simulation lag",
+      "topic": "performance issue",
+      "participants": ["Nova", "Orion"],
+      "goal": "identify root cause",
+      "phase_tags": ["work", "discussion"],
+      "triggers": ["bug_detected"],
+      "tones": ["skeptical", "analytical"],
+      "conversation": [
+        { "agent": "Nova", "intent": "proposal", "message": "The lag might come from the simulation loop." },
+        { "agent": "Orion", "intent": "challenge", "message": "Or from the memory retrieval calls." },
+        { "agent": "Nova", "intent": "followup", "message": "We should profile the agent update cycle." }
+      ]
+    },
+    {
+      "scenario_id": "product_strategy",
+      "context": "team discussing product positioning",
+      "topic": "AI developer tools",
+      "participants": ["Atlas", "Lyra", "Nova"],
+      "goal": "define product direction",
+      "phase_tags": ["discussion", "meeting"],
+      "triggers": ["project_update", "user_prompt"],
+      "tones": ["strategic"],
+      "conversation": [
+        { "agent": "Atlas", "intent": "proposal", "message": "Developers are overwhelmed by AI tooling." },
+        { "agent": "Lyra", "intent": "followup", "message": "Then the interface should simplify the workflow." },
+        { "agent": "Nova", "intent": "answer", "message": "And the system architecture should stay modular." }
+      ]
+    },
+    {
+      "scenario_id": "team_disagreement",
+      "context": "agents debating an idea",
+      "topic": "open source vs product",
+      "participants": ["Nova", "Atlas"],
+      "goal": "evaluate tradeoffs",
+      "phase_tags": ["discussion", "meeting"],
+      "triggers": ["project_update"],
+      "tones": ["skeptical"],
+      "conversation": [
+        { "agent": "Nova", "intent": "proposal", "message": "We should open source the core framework." },
+        { "agent": "Atlas", "intent": "challenge", "message": "That could limit monetization." },
+        { "agent": "Nova", "intent": "followup", "message": "But it could accelerate adoption." }
+      ]
+    },
+    {
+      "scenario_id": "coffee_break",
+      "context": "agents chatting informally",
+      "topic": "recent project ideas",
+      "participants": ["Lyra", "Nova"],
+      "goal": "informal exchange",
+      "phase_tags": ["lunch", "discussion"],
+      "triggers": ["coffee_break"],
+      "tones": ["casual", "playful"],
+      "conversation": [
+        { "agent": "Lyra", "intent": "proposal", "message": "I keep thinking about that dashboard concept." },
+        { "agent": "Nova", "intent": "followup", "message": "You always return to interface ideas." },
+        { "agent": "Lyra", "intent": "answer", "message": "Someone has to make the system usable." }
+      ]
+    },
+    {
+      "scenario_id": "team_reflection",
+      "context": "agents reflecting on progress",
+      "topic": "team productivity",
+      "participants": ["Atlas", "Nova"],
+      "goal": "generate insight",
+      "phase_tags": ["discussion", "leave"],
+      "triggers": ["project_update", "deadline_approaching"],
+      "tones": ["reflective"],
+      "conversation": [
+        { "agent": "Atlas", "intent": "proposal", "message": "We keep discussing usability issues." },
+        { "agent": "Nova", "intent": "answer", "message": "Maybe that is the real problem we should solve." },
+        { "agent": "Atlas", "intent": "followup", "message": "Then our next step should focus on that." }
+      ]
+    },
+    {
+      "scenario_id": "feature_prioritization",
+      "context": "team deciding which feature to build next",
+      "topic": "feature roadmap",
+      "participants": ["Atlas", "Nova", "Lyra"],
+      "goal": "prioritize product features",
+      "phase_tags": ["work", "meeting", "discussion"],
+      "triggers": ["project_update", "deadline_approaching"],
+      "tones": ["strategic"],
+      "conversation": [
+        { "agent": "Atlas", "intent": "proposal", "message": "We have several ideas, but we need to focus on one feature first." },
+        { "agent": "Lyra", "intent": "answer", "message": "The interface is still confusing for new users." },
+        { "agent": "Nova", "intent": "followup", "message": "Improving the reasoning visualization could solve that." }
+      ]
+    },
+    {
+      "scenario_id": "interface_design",
+      "context": "design discussion about user interface",
+      "topic": "UI clarity",
+      "participants": ["Lyra", "Nova"],
+      "goal": "improve usability",
+      "phase_tags": ["work", "discussion"],
+      "triggers": ["project_update", "user_prompt"],
+      "tones": ["creative"],
+      "conversation": [
+        { "agent": "Lyra", "intent": "proposal", "message": "Users should understand what the agents are doing." },
+        { "agent": "Nova", "intent": "answer", "message": "Maybe we can visualize their internal reasoning." },
+        { "agent": "Lyra", "intent": "followup", "message": "Yes, a visual timeline of thoughts could work." }
+      ]
+    },
+    {
+      "scenario_id": "ai_research_discussion",
+      "context": "agents exploring new AI concepts",
+      "topic": "multi-agent systems",
+      "participants": ["Nova", "Orion"],
+      "goal": "explore research ideas",
+      "phase_tags": ["work", "discussion"],
+      "triggers": ["new_idea", "research_breakthrough"],
+      "tones": ["curious"],
+      "conversation": [
+        { "agent": "Orion", "intent": "proposal", "message": "Multi-agent collaboration could solve complex tasks." },
+        { "agent": "Nova", "intent": "challenge", "message": "But coordination between agents becomes difficult." },
+        { "agent": "Orion", "intent": "followup", "message": "We might need a central orchestrator." }
+      ]
+    },
+    {
+      "scenario_id": "knowledge_graph_idea",
+      "context": "discussion about organizing knowledge",
+      "topic": "knowledge graph",
+      "participants": ["Nova", "Atlas"],
+      "goal": "organize team knowledge",
+      "phase_tags": ["work", "discussion"],
+      "triggers": ["new_idea", "project_update"],
+      "tones": ["analytical"],
+      "conversation": [
+        { "agent": "Nova", "intent": "proposal", "message": "Our ideas are scattered across conversations." },
+        { "agent": "Atlas", "intent": "answer", "message": "Then we need a knowledge graph." },
+        { "agent": "Nova", "intent": "followup", "message": "Yes, linking ideas to projects and tasks." }
+      ]
+    },
+    {
+      "scenario_id": "performance_issue",
+      "context": "agents troubleshooting system performance",
+      "topic": "simulation performance",
+      "participants": ["Nova", "Orion"],
+      "goal": "solve performance issue",
+      "phase_tags": ["work", "discussion"],
+      "triggers": ["bug_detected", "system_crash"],
+      "tones": ["analytical", "urgent"],
+      "conversation": [
+        { "agent": "Nova", "intent": "proposal", "message": "The simulation becomes slow when too many agents are active." },
+        { "agent": "Orion", "intent": "followup", "message": "Maybe we should batch the reasoning updates." },
+        { "agent": "Nova", "intent": "answer", "message": "Or limit the active reasoning cycles." }
+      ]
+    },
+    {
+      "scenario_id": "idea_refinement",
+      "context": "agents refining an existing idea",
+      "topic": "AI assistant concept",
+      "participants": ["Atlas", "Lyra", "Nova"],
+      "goal": "refine product idea",
+      "phase_tags": ["discussion", "meeting"],
+      "triggers": ["new_idea", "project_update"],
+      "tones": ["strategic", "creative"],
+      "conversation": [
+        { "agent": "Atlas", "intent": "proposal", "message": "The AI assistant idea is interesting but still vague." },
+        { "agent": "Lyra", "intent": "followup", "message": "Maybe it should focus on helping research teams." },
+        { "agent": "Nova", "intent": "answer", "message": "Then it would need strong memory capabilities." }
+      ]
+    },
+    {
+      "scenario_id": "product_debate",
+      "context": "team debating product direction",
+      "topic": "product strategy",
+      "participants": ["Atlas", "Nova"],
+      "goal": "evaluate different approaches",
+      "phase_tags": ["meeting", "discussion"],
+      "triggers": ["project_update", "deadline_approaching"],
+      "tones": ["skeptical", "strategic"],
+      "conversation": [
+        { "agent": "Atlas", "intent": "proposal", "message": "We should focus on solving a specific problem." },
+        { "agent": "Nova", "intent": "challenge", "message": "But building a flexible platform might be better." },
+        { "agent": "Atlas", "intent": "answer", "message": "Platforms are harder to explain to users." }
+      ]
+    },
+    {
+      "scenario_id": "task_collaboration",
+      "context": "agents collaborating on a task",
+      "topic": "dashboard design",
+      "participants": ["Lyra", "Nova"],
+      "goal": "collaborate on feature",
+      "phase_tags": ["work", "discussion"],
+      "triggers": ["project_update", "user_prompt"],
+      "tones": ["collaborative"],
+      "conversation": [
+        { "agent": "Lyra", "intent": "proposal", "message": "If the dashboard shows agent activity, users might understand the system better." },
+        { "agent": "Nova", "intent": "answer", "message": "Then I can expose the simulation data through an API." },
+        { "agent": "Lyra", "intent": "followup", "message": "Perfect, that gives us flexibility for the interface." }
+      ]
+    },
+    {
+      "scenario_id": "insight_generation",
+      "context": "team discovering patterns in ideas",
+      "topic": "product insight",
+      "participants": ["Atlas", "Orion"],
+      "goal": "generate insight",
+      "phase_tags": ["discussion", "leave"],
+      "triggers": ["project_update", "daily_report"],
+      "tones": ["reflective"],
+      "conversation": [
+        { "agent": "Atlas", "intent": "proposal", "message": "Most of our ideas revolve around AI collaboration." },
+        { "agent": "Orion", "intent": "answer", "message": "That might indicate a deeper opportunity." },
+        { "agent": "Atlas", "intent": "followup", "message": "Maybe the real product is a collaborative AI environment." }
+      ]
+    },
+    {
+      "scenario_id": "office_smalltalk",
+      "context": "casual office conversation",
+      "topic": "recent ideas",
+      "participants": ["Lyra", "Orion"],
+      "goal": "casual exchange",
+      "phase_tags": ["lunch", "discussion"],
+      "triggers": ["coffee_break"],
+      "tones": ["casual"],
+      "conversation": [
+        { "agent": "Lyra", "intent": "proposal", "message": "It's funny how every discussion eventually leads back to agents." },
+        { "agent": "Orion", "intent": "answer", "message": "Maybe that's just the direction we're heading." },
+        { "agent": "Lyra", "intent": "followup", "message": "Or maybe it's the problem we're best suited to solve." }
+      ]
+    },
+    {
+      "scenario_id": "meeting_room_sync",
+      "context": "Atlas calls everyone to align quickly",
+      "topic": "meeting room sync",
+      "participants": ["Atlas", "Nova", "Lyra"],
+      "goal": "synchronize team priorities",
+      "phase_tags": ["meeting", "discussion"],
+      "triggers": ["atlas_call", "deadline_approaching"],
+      "tones": ["urgent", "focused"],
+      "conversation": [
+        { "agent": "Atlas", "intent": "proposal", "message": "Team, let's align on one immediate milestone in the meeting room." },
+        { "agent": "Nova", "intent": "answer", "message": "I can handle the technical slice if we keep the scope narrow." },
+        { "agent": "Lyra", "intent": "followup", "message": "I'll map the user-facing impact so we stay aligned." }
+      ]
+    },
+    {
+      "scenario_id": "deadline_alignment",
+      "context": "team reacting to an approaching deadline",
+      "topic": "deadline planning",
+      "participants": ["Atlas", "Theo", "Nova"],
+      "goal": "reduce risk before release",
+      "phase_tags": ["work", "meeting", "discussion"],
+      "triggers": ["deadline_approaching", "system_crash"],
+      "tones": ["urgent", "pragmatic"],
+      "conversation": [
+        { "agent": "Atlas", "intent": "proposal", "message": "We're close to deadline, so we need one realistic plan." },
+        { "agent": "Theo", "intent": "answer", "message": "I'll prioritize stability checks and cut non-critical tasks." },
+        { "agent": "Nova", "intent": "followup", "message": "I'll focus on one reliable technical path instead of extra scope." }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+Original prompt: Build a full local-first Aethos_io multi-agent office simulation with React/Vite/TypeScript frontend, Phaser pixel world, Tailwind + Framer Motion UI, FastAPI backend, Ollama integration, EN/FR i18n, modular architecture, docs, and runnable MVP behaviors.
+
+## 2026-03-07
+- Initialized clean workspace at `/Users/kellianmpiryswenko/Documents/aethos-io`.
+- Scaffolded Vite React TypeScript frontend.
+- Installed core frontend dependencies: React Router, Phaser, Framer Motion, Zustand, i18next.
+- Created backend and shared folder skeleton matching target architecture.
+- Next: implement backend simulation/agents API, frontend i18n + routing + playground, then run builds/tests.
+- Implemented FastAPI backend modules for agents, simulation engine, event system, memory store, and Ollama integration.
+- Added interaction endpoints: ask team, inject idea, start meeting, coffee chat, improve project, set timeline time.
+- Added Story Engine (current project + project evolution) and Artifact Engine (lab project concept/features/roadmap/history).
+- Added frontend pages: Home, Playground, Use Cases, About, Feedback, Projects (Aethos_io Lab).
+- Added interaction modules under `frontend/src/interaction/`: chat-system, event-system, meeting-system, timeline-control, team-management.
+- Added spectator/director mode, team question panel, idea wall, relationship panel, agent thoughts panel, meeting controls, and project iteration actions.
+- Added EN/FR locale keys for all new UI controls and project/story pages.
+- Added project documentation: `README.md`, `ARCHITECTURE.md`, `SETUP.md`, `AGENT_SYSTEM.md`.
+- Verified: `npm run build`, `npm run test`, `python3 -m pytest`.
+- Ran Playwright skill loop and fixed Phaser render timing issue; latest visual capture confirms world + agents render.
+- Switched simulation clock bootstrap to Brussels time (`Europe/Brussels`) in backend `TimeEngine` and frontend hydrate flow.
+- Reworked Phaser sprite texture generation to canvas textures with runtime fallback and animation guards to prevent missing-texture placeholders.
+- Added startup conversation seed + reduced speech noise to keep bubbles readable and visible in-world.
+- Compactified Playground layout spacing (`items-start`, no forced full-height chat card, tighter section gaps).
+- Fixed duplicate React key warnings in project list and memory list.
+- Added zone-capacity + anti-overlap placement logic with dispersed spawn offsets and phase relocation assignment pass.
+- Added agent cognition layer v2 (attention target/timer/priority, personality vectors, needs drift) with backend update loop integration.
+- Exposed new agent simulation fields in API payload and frontend types.
+- Added in-world status icons (coffee/idea/build/design/analysis/sync/thinking) and ambient micro-bubbles for idle activity.
+- Validated with Playwright visual captures (`output/web-game/shot-0.png`, `output/web-game/shot-1.png`) and headless browser error check (`HAS_ERROR no`).
+
+## Remaining TODOs / suggestions
+- Add route-level code-splitting to reduce the large frontend bundle warning.
+- Add integration tests for interaction endpoints (`/api/interactions/*`) and story/artifact evolution rules.
+- Replace polling sync in `OfficeWorld` with event-driven bridge once a stable Phaser lifecycle hook is introduced.
+- Optionally add persisted project history storage in SQLite (currently in-memory per backend session).
+- Add explicit agent-attention panels in UI (beyond per-agent details) and trend charts for needs over time.
+
+## 2026-03-07 (continued)
+- Refined dialogue engine with stronger anti-repetition logic:
+  - added global + per-agent utterance memory windows.
+  - added uniqueness guard and fallback regeneration loop.
+  - shifted conversations to structured turns (question/answer/followup/challenge/proposal).
+  - increased spontaneous dialogue frequency and added optional 3-agent turns.
+- Improved human-like prompt shaping for local LLM turns with intent-aware instructions and “do not repeat” constraints.
+- Added Atlas-driven meeting-room huddle loop:
+  - Atlas call every ~3 minutes (real time) when active.
+  - all agents gather in meeting room and stay grouped for ~10 seconds.
+  - huddle appears as conversation + event and then agents resume normal activity.
+- Hardened hire/remove lifecycle:
+  - extended backend role support (`Security Engineer`, `AI Researcher`, `Business Analyst`, `QA Engineer`).
+  - hire now consistently instantiates agent with persisted name/role and immediate state snapshot refresh.
+  - remove now cleans relationships and purges removed speaker from active conversation records.
+  - frontend hire flow now auto-selects the newly created agent and resets role input correctly.
+- Reworked visual identity palette toward mint/green research-lab theme:
+  - global CSS tokens updated (`#2E7D5B`, `#6EE7B7`, `#F2FBF7`, etc.).
+  - navbar/button/card/idea-wall colors aligned with palette.
+- Rebuilt agent sprite rendering to enforce unique per-agent appearance:
+  - deterministic skin/hair/shirt/pants palettes (3–4 colors max per agent).
+  - black eyes + black mouth retained for all sprites.
+  - per-agent animation texture sets generated dynamically.
+  - known core agents get explicit overrides; hired agents get deterministic randomized looks.
+  - added label badges (`♀/♂/•`) to improve quick gender differentiation by named agent.
+- Validation runs completed:
+  - backend: `python3 -m pytest` (pass)
+  - frontend: `npm run build` (pass), `npm run test -- --run` (pass)
+  - visual check: Playwright captures + no runtime page errors in headed snapshot script.

@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Runtime/state data
+backend/data/aethos_memory.db
+backend/data/*.sqlite
+backend/data/*.db
+
+# Local outputs
+output/
+
+# Logs
+*.log

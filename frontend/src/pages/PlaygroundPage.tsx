@@ -1,0 +1,182 @@
+import { startTransition, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { AgentPanel } from '../components/AgentPanel'
+import { ChatPanel } from '../components/ChatPanel'
+import { DebugPanel } from '../components/DebugPanel'
+import { EventPanel } from '../components/EventPanel'
+import { TimelineControl } from '../components/TimelineControl'
+import { EventControls } from '../interaction/event-system/EventControls'
+import { IdeaWallPanel } from '../interaction/chat-system/IdeaWallPanel'
+import { TeamQuestionPanel } from '../interaction/chat-system/TeamQuestionPanel'
+import { MeetingControls } from '../interaction/meeting-system/MeetingControls'
+import { AgentThoughtsPanel } from '../interaction/team-management/AgentThoughtsPanel'
+import { RelationshipGraphPanel } from '../interaction/team-management/RelationshipGraphPanel'
+import { ZoneDetailsPanel } from '../interaction/team-management/ZoneDetailsPanel'
+import { ModeToggle } from '../interaction/timeline-control/ModeToggle'
+import { useSimulationStore } from '../store/simulationStore'
+import { GlassPanel } from '../ui/GlassPanel'
+import { OfficeWorld } from '../world/OfficeWorld'
+
+export function PlaygroundPage() {
+  const { t } = useTranslation()
+  const simulation = useSimulationStore((state) => state.simulation)
+  const selectedAgentId = useSimulationStore((state) => state.selectedAgentId)
+  const isLoading = useSimulationStore((state) => state.isLoading)
+  const isAutoPlay = useSimulationStore((state) => state.isAutoPlay)
+  const mode = useSimulationStore((state) => state.mode)
+  const error = useSimulationStore((state) => state.error)
+  const hydrate = useSimulationStore((state) => state.hydrate)
+  const selectAgent = useSimulationStore((state) => state.selectAgent)
+  const tick = useSimulationStore((state) => state.tick)
+  const setTimeFromSlider = useSimulationStore((state) => state.setTimeFromSlider)
+  const talk = useSimulationStore((state) => state.talk)
+  const askTeam = useSimulationStore((state) => state.askTeam)
+  const injectIdeaToOffice = useSimulationStore((state) => state.injectIdeaToOffice)
+  const launchMeeting = useSimulationStore((state) => state.launchMeeting)
+  const launchCoffeeChat = useSimulationStore((state) => state.launchCoffeeChat)
+  const improveCurrentProject = useSimulationStore((state) => state.improveCurrentProject)
+  const triggerEvent = useSimulationStore((state) => state.triggerEvent)
+  const hire = useSimulationStore((state) => state.hire)
+  const removeSelected = useSimulationStore((state) => state.removeSelected)
+  const setAutoPlay = useSimulationStore((state) => state.setAutoPlay)
+  const setMode = useSimulationStore((state) => state.setMode)
+  const [selectedZoneName, setSelectedZoneName] = useState<string | null>(null)
+
+  useEffect(() => {
+    void hydrate()
+  }, [hydrate])
+
+  useEffect(() => {
+    if (!isAutoPlay) return
+    const timer = window.setInterval(() => {
+      void tick(3)
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [isAutoPlay, tick])
+
+  const selectedAgent = useMemo(
+    () => simulation?.agents.find((agent) => agent.id === selectedAgentId) ?? null,
+    [simulation, selectedAgentId],
+  )
+  const deferredConversations = useDeferredValue(simulation?.conversations ?? [])
+  const selectedZone = useMemo(
+    () => simulation?.zones.find((zone) => zone.name === selectedZoneName) ?? null,
+    [simulation?.zones, selectedZoneName],
+  )
+
+  const speechByAgentId = useMemo(() => {
+    const speechMap: Record<string, string> = {}
+    for (const conversation of deferredConversations.slice(0, 2)) {
+      for (const message of conversation.messages.slice(-2)) {
+        speechMap[message.speaker_id] = message.text
+      }
+    }
+    return speechMap
+  }, [deferredConversations])
+
+  return (
+    <div className="space-y-3">
+      <header className="space-y-2">
+        <h1 className="text-4xl font-semibold tracking-tight text-slate-900">{t('playground_title')}</h1>
+        <p className="max-w-3xl text-slate-600">{t('playground_intro')}</p>
+      </header>
+
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>
+      ) : null}
+
+      {isLoading || !simulation ? (
+        <GlassPanel>
+          <p className="text-sm text-slate-600">{t('loading_simulation')}</p>
+        </GlassPanel>
+      ) : (
+        <>
+          <section className="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
+            <div className="space-y-3">
+              <GlassPanel className="relative overflow-hidden">
+                <OfficeWorld
+                  agents={simulation.agents}
+                  zones={simulation.zones}
+                  selectedAgentId={selectedAgentId}
+                  speechByAgentId={speechByAgentId}
+                  phase={simulation.phase}
+                  onAgentSelect={(agentId) => {
+                    startTransition(() => selectAgent(agentId))
+                  }}
+                  onZoneSelect={(zoneName) => setSelectedZoneName(zoneName)}
+                />
+              </GlassPanel>
+              <AgentThoughtsPanel agent={selectedAgent} />
+            </div>
+
+            <div className="space-y-3">
+              <ModeToggle mode={mode} onChange={setMode} />
+              <AgentPanel
+                agents={simulation.agents}
+                selectedAgentId={selectedAgentId}
+                onSelect={(agentId) => selectAgent(agentId)}
+                onHire={hire}
+                onRemoveSelected={removeSelected}
+                onTriggerEvent={triggerEvent}
+              />
+              <TeamQuestionPanel
+                onAskTeam={askTeam}
+                onInjectIdea={injectIdeaToOffice}
+                onImproveProject={improveCurrentProject}
+              />
+              <MeetingControls
+                topics={simulation.meeting_topics}
+                onStartMeeting={launchMeeting}
+                onStartCoffeeChat={launchCoffeeChat}
+              />
+              <EventControls onTriggerEvent={triggerEvent} />
+            </div>
+          </section>
+
+          <section className="grid items-start gap-4 lg:grid-cols-[1.1fr_1fr_0.9fr]">
+            <ChatPanel selectedAgent={selectedAgent} conversations={deferredConversations} onSend={talk} />
+            <div className="space-y-3">
+              <EventPanel events={simulation.events} />
+              <IdeaWallPanel ideas={simulation.idea_wall} />
+              <GlassPanel title={t('panel_report_title')}>
+                <p className="whitespace-pre-wrap text-sm leading-7 text-slate-700">{simulation.daily_report}</p>
+                <div className="mt-4 border-t border-slate-200 pt-3">
+                  <p className="text-xs uppercase tracking-[0.1em] text-slate-500">{t('label_projects')}</p>
+                  <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                    {simulation.projects.map((project, index) => (
+                      <li key={`${project}-${index}`}>• {project}</li>
+                    ))}
+                  </ul>
+                </div>
+              </GlassPanel>
+            </div>
+            <div className="space-y-3">
+              <RelationshipGraphPanel agents={simulation.agents} edges={simulation.relationships} />
+              <ZoneDetailsPanel zone={selectedZone} agents={simulation.agents} />
+              <DebugPanel debug={simulation.debug} />
+              <GlassPanel title={t('projects_current_title')}>
+                <p className="text-lg font-semibold text-slate-900">{simulation.current_project}</p>
+                <p className="mt-2 whitespace-pre-wrap rounded-lg border border-slate-200 bg-white/80 p-3 text-sm text-slate-700">
+                  {simulation.story_share_text}
+                </p>
+              </GlassPanel>
+            </div>
+          </section>
+
+          <div className="grid">
+            <TimelineControl
+              time={simulation.time}
+              phase={simulation.phase}
+              timeline={simulation.timeline}
+              isAutoPlay={isAutoPlay}
+              onSetTimeFromSlider={setTimeFromSlider}
+              onTick={tick}
+              onToggleAutoPlay={setAutoPlay}
+            />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

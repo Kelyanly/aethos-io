@@ -1,0 +1,913 @@
+import EasyStar from 'easystarjs'
+import Phaser from 'phaser'
+
+interface SceneAgent {
+  id: string
+  name: string
+  role: string
+  mood: string
+  location: string
+  current_task: string
+  attention_target?: string
+  needs?: Record<string, number>
+  state?: string
+  tile_x: number
+  tile_y: number
+}
+
+interface ZoneItem {
+  name: string
+  tile_x: number
+  tile_y: number
+  description?: string
+}
+
+interface OfficeMapRoom {
+  id: string
+  label: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+interface OfficeMapZone {
+  name: string
+  label: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+interface OfficeMapFurniture {
+  kind: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+interface OfficeMapData {
+  tileSize: number
+  width: number
+  height: number
+  rooms: OfficeMapRoom[]
+  zones: OfficeMapZone[]
+  furniture: OfficeMapFurniture[]
+}
+
+interface AgentEntity {
+  sprite: Phaser.GameObjects.Sprite
+  shadow: Phaser.GameObjects.Ellipse
+  label: Phaser.GameObjects.Text
+  bubble: Phaser.GameObjects.Text
+  statusIcon: Phaser.GameObjects.Text
+  path: Phaser.Math.Vector2[]
+  targetTile: Phaser.Math.Vector2
+  lastDirection: 'up' | 'down' | 'left' | 'right'
+  state: string
+  currentTask: string
+  attentionTarget: string
+  bubbleUntil: number
+  nextRoamAt: number
+  baseY: number
+  idlePhase: number
+}
+
+interface PendingWorldData {
+  agents: SceneAgent[]
+  zones: ZoneItem[]
+  selectedAgentId: string | null
+  speechByAgentId: Record<string, string>
+  phase: string
+}
+
+interface AgentPalette {
+  skin: string
+  hair: string
+  shirt: string
+  pants: string
+}
+
+const FALLBACK_MAP: OfficeMapData = {
+  tileSize: 24,
+  width: 40,
+  height: 20,
+  rooms: [],
+  zones: [],
+  furniture: [],
+}
+
+const SKIN_TONES = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524']
+const HAIR_TONES = ['#1f2937', '#4b3621', '#8a5c3b', '#d1a26d', '#5b5b7a']
+const SHIRT_TONES = ['#3b82f6', '#16a34a', '#a855f7', '#f59e0b', '#ec4899', '#06b6d4']
+const PANTS_TONES = ['#1f2937', '#334155', '#4b5563', '#111827', '#6b7280']
+
+const AGENT_COLOR_OVERRIDES: Record<string, AgentPalette> = {
+  nova: { skin: '#c68642', hair: '#1f2937', shirt: '#3b82f6', pants: '#1f2937' },
+  atlas: { skin: '#e0ac69', hair: '#4b3621', shirt: '#16a34a', pants: '#334155' },
+  lyra: { skin: '#f1c27d', hair: '#d946ef', shirt: '#a855f7', pants: '#111827' },
+  orion: { skin: '#8d5524', hair: '#111827', shirt: '#f59e0b', pants: '#1f2937' },
+  vega: { skin: '#f1c27d', hair: '#d1a26d', shirt: '#ec4899', pants: '#334155' },
+  sol: { skin: '#e0ac69', hair: '#1f2937', shirt: '#64748b', pants: '#111827' },
+  kai: { skin: '#c68642', hair: '#4b3621', shirt: '#ef4444', pants: '#1f2937' },
+  mira: { skin: '#8d5524', hair: '#5b5b7a', shirt: '#06b6d4', pants: '#334155' },
+  theo: { skin: '#c68642', hair: '#111827', shirt: '#475569', pants: '#111827' },
+  aria: { skin: '#f1c27d', hair: '#8a5c3b', shirt: '#14b8a6', pants: '#334155' },
+  echo: { skin: '#e0ac69', hair: '#d1a26d', shirt: '#f97316', pants: '#1f2937' },
+  pulse: { skin: '#8d5524', hair: '#1f2937', shirt: '#8b5cf6', pants: '#334155' },
+}
+
+const AGENT_GENDER_STYLE: Record<string, 'feminine' | 'masculine' | 'neutral'> = {
+  nova: 'feminine',
+  lyra: 'feminine',
+  mira: 'feminine',
+  vega: 'feminine',
+  aria: 'feminine',
+  atlas: 'masculine',
+  orion: 'masculine',
+  sol: 'masculine',
+  kai: 'masculine',
+  theo: 'masculine',
+  pulse: 'masculine',
+  echo: 'neutral',
+}
+
+export class OfficeScene extends Phaser.Scene {
+  private readonly bubbleMaxWidth = 160
+  private readonly bubbleMaxLines = 2
+  private tileSize = 24
+  private mapWidth = 40
+  private mapHeight = 20
+  private mapData: OfficeMapData = FALLBACK_MAP
+  private pathfinder = new EasyStar.js()
+  private collisionGrid: number[][] = []
+  private agentEntities = new Map<string, AgentEntity>()
+  private zoneOverlays = new Map<string, Phaser.GameObjects.Rectangle>()
+  private zoneTextNodes: Phaser.GameObjects.Text[] = []
+  private dynamicNodes: Phaser.GameObjects.GameObject[] = []
+  private selectedAgentId: string | null = null
+  private phase = 'arrive'
+  private setAgentHandler: ((agentId: string) => void) | null = null
+  private setZoneHandler: ((zoneName: string) => void) | null = null
+  private paletteTexturesReady = false
+  private isSceneReady = false
+  private pendingWorld: PendingWorldData | null = null
+
+  constructor() {
+    super('office-scene')
+  }
+
+  preload() {
+    this.load.json('office-map', '/assets/tiles/office_map.json')
+  }
+
+  create() {
+    const loaded = this.cache.json.get('office-map') as OfficeMapData | undefined
+    this.mapData = loaded ?? FALLBACK_MAP
+    this.tileSize = this.mapData.tileSize
+    this.mapWidth = this.mapData.width
+    this.mapHeight = this.mapData.height
+
+    this.createAgentTextures()
+    this.drawOfficeMap()
+    this.initializePathfindingGrid()
+
+    this.cameras.main.setBounds(
+      0,
+      0,
+      this.mapWidth * this.tileSize,
+      this.mapHeight * this.tileSize,
+    )
+    this.cameras.main.setZoom(1.08)
+    this.isSceneReady = true
+
+    if (this.pendingWorld) {
+      const snapshot = this.pendingWorld
+      this.pendingWorld = null
+      this.updateWorld(
+        snapshot.agents,
+        snapshot.zones,
+        snapshot.selectedAgentId,
+        snapshot.speechByAgentId,
+        snapshot.phase,
+      )
+    }
+  }
+
+  setClickHandler(handler: (agentId: string) => void) {
+    this.setAgentHandler = handler
+  }
+
+  setZoneClickHandler(handler: (zoneName: string) => void) {
+    this.setZoneHandler = handler
+  }
+
+  updateWorld(
+    agents: SceneAgent[],
+    zonesFromApi: ZoneItem[],
+    selectedAgentId: string | null,
+    speechByAgentId: Record<string, string>,
+    phase: string,
+  ) {
+    if (!this.isSceneReady || !this.add || typeof this.add.sprite !== 'function') {
+      this.pendingWorld = {
+        agents,
+        zones: zonesFromApi,
+        selectedAgentId,
+        speechByAgentId,
+        phase,
+      }
+      return
+    }
+
+    this.phase = phase
+    this.selectedAgentId = selectedAgentId
+    const now = this.time.now
+
+    const liveIds = new Set(agents.map((agent) => agent.id))
+    for (const [id, entity] of this.agentEntities.entries()) {
+      if (liveIds.has(id)) continue
+      entity.sprite.destroy()
+      entity.shadow.destroy()
+      entity.label.destroy()
+      entity.bubble.destroy()
+      entity.statusIcon.destroy()
+      this.agentEntities.delete(id)
+    }
+
+    for (const agent of agents) {
+      const targetTile = new Phaser.Math.Vector2(agent.tile_x, agent.tile_y)
+      const existing = this.agentEntities.get(agent.id)
+      const speech = speechByAgentId[agent.id]
+
+      if (!existing) {
+        const x = targetTile.x * this.tileSize + this.tileSize * 0.5
+        const y = targetTile.y * this.tileSize + this.tileSize * 0.5
+        this.ensureAgentTextureSet(agent.id)
+        const shadow = this.add.ellipse(x, y + this.tileSize * 0.27, 14, 7, 0x000000, 0.22)
+        const sprite = this.add.sprite(x, y, this.resolveTextureKey(this.agentTextureKey(agent.id, 'down', 0)))
+        sprite.setScale(2)
+        sprite.setInteractive({ cursor: 'pointer' })
+        sprite.on('pointerdown', () => {
+          this.setAgentHandler?.(agent.id)
+        })
+
+        const label = this.add.text(x, y + 16, this.displayNameForAgent(agent.id, agent.name), {
+          fontSize: '9px',
+          color: '#213328',
+          fontFamily: 'monospace',
+        })
+        label.setOrigin(0.5, 0)
+
+        const bubble = this.add.text(x, y - 20, '', {
+          fontSize: '10px',
+          color: '#1f2d2a',
+          backgroundColor: '#f7faf9',
+          padding: { x: 4, y: 2 },
+          wordWrap: { width: this.bubbleMaxWidth, useAdvancedWrap: true },
+          lineSpacing: 2,
+          fontFamily: 'monospace',
+        })
+        bubble.setOrigin(0.5, 1)
+        bubble.setAlpha(0)
+        bubble.setDepth(50)
+        bubble.setShadow(0, 1, 'rgba(15,23,42,0.24)', 2, true, true)
+
+        const statusIcon = this.add.text(x, y - 32, this.statusIconForAgent(agent), {
+          fontSize: '10px',
+          color: '#1e3d2f',
+        })
+        statusIcon.setOrigin(0.5, 1)
+        statusIcon.setAlpha(0.95)
+
+        this.agentEntities.set(agent.id, {
+          sprite,
+          shadow,
+          label,
+          bubble,
+          statusIcon,
+          path: [],
+          targetTile,
+          lastDirection: 'down',
+          state: 'idle',
+          currentTask: agent.current_task ?? '',
+          attentionTarget: agent.attention_target ?? '',
+          bubbleUntil: 0,
+          nextRoamAt: now + Phaser.Math.Between(1400, 4200),
+          baseY: y,
+          idlePhase: Phaser.Math.FloatBetween(0, Math.PI * 2),
+        })
+      }
+
+      const entity = this.agentEntities.get(agent.id)
+      if (!entity) continue
+      entity.currentTask = agent.current_task ?? ''
+      entity.attentionTarget = agent.attention_target ?? ''
+      entity.statusIcon.setText(this.statusIconForAgent(agent))
+      entity.label.setText(this.displayNameForAgent(agent.id, agent.name))
+
+      if (
+        entity.targetTile.x !== targetTile.x ||
+        entity.targetTile.y !== targetTile.y
+      ) {
+        entity.targetTile = targetTile
+        this.calculatePathForAgent(agent.id, targetTile)
+      }
+
+      if (speech) {
+        entity.bubble.setText(this.compactBubbleText(speech))
+        entity.bubble.setAlpha(1)
+        entity.bubbleUntil = now + 3000
+      }
+    }
+
+    for (const zone of zonesFromApi) {
+      const overlay = this.zoneOverlays.get(zone.name)
+      if (!overlay) continue
+      const active = agents.some((agent) => agent.location === zone.name)
+      overlay.setFillStyle(active ? 0x8fb99f : 0x6b8f7a, active ? 0.18 : 0.05)
+    }
+
+    this.followSelectedAgent()
+  }
+
+  update(_time: number, delta: number) {
+    const now = this.time.now
+    const visibleBubbles: Array<{ entity: AgentEntity; x: number; y: number }> = []
+    for (const [agentId, entity] of this.agentEntities.entries()) {
+      const speed = 40
+      const dt = delta / 1000
+      if (entity.path.length > 0) {
+        const waypoint = entity.path[0]
+        const targetX = waypoint.x * this.tileSize + this.tileSize * 0.5
+        const targetY = waypoint.y * this.tileSize + this.tileSize * 0.5
+        const dx = targetX - entity.sprite.x
+        const dy = targetY - entity.sprite.y
+        const distance = Math.hypot(dx, dy)
+        entity.state = 'walking'
+
+        if (distance < 2) {
+          entity.sprite.setPosition(targetX, targetY)
+          entity.path.shift()
+        } else {
+          const vx = (dx / distance) * speed
+          const vy = (dy / distance) * speed
+          entity.sprite.x += vx * dt
+          entity.sprite.y += vy * dt
+          if (Math.abs(dx) > Math.abs(dy)) {
+            entity.lastDirection = dx > 0 ? 'right' : 'left'
+          } else {
+            entity.lastDirection = dy > 0 ? 'down' : 'up'
+          }
+          const animKey = this.agentAnimationKey(agentId, entity.lastDirection)
+          if (this.anims.exists(animKey) && entity.sprite.anims.currentAnim?.key !== animKey) {
+            entity.sprite.play(animKey, true)
+          }
+        }
+      } else {
+        entity.state = this.stateFromTask(entity.currentTask)
+        entity.sprite.anims.stop()
+        entity.sprite.setTexture(this.resolveTextureKey(this.agentTextureKey(agentId, entity.lastDirection, 0)))
+        if (now > entity.nextRoamAt) {
+          this.scheduleIdleRoam(agentId)
+          entity.nextRoamAt = now + Phaser.Math.Between(2800, 6200)
+        } else if (now > entity.bubbleUntil && Phaser.Math.Between(0, 1000) < 2) {
+          entity.bubble.setText(this.compactBubbleText(this.taskSpeech(entity.currentTask)))
+          entity.bubble.setAlpha(0.92)
+          entity.bubbleUntil = now + Phaser.Math.Between(2400, 3000)
+        }
+      }
+
+      const bobOffset = entity.path.length === 0 ? Math.sin(this.time.now * 0.004 + entity.idlePhase) * 0.8 : 0
+      entity.baseY = entity.sprite.y
+      entity.shadow.setPosition(entity.sprite.x, entity.sprite.y + this.tileSize * 0.27)
+      entity.label.setPosition(entity.sprite.x, entity.sprite.y + 16 + bobOffset)
+      const bubbleBaseX = entity.sprite.x
+      const bubbleBaseY = entity.sprite.y - 22 + bobOffset
+      entity.bubble.setPosition(bubbleBaseX, bubbleBaseY)
+      entity.statusIcon.setPosition(entity.sprite.x, entity.sprite.y - 32 + bobOffset)
+      if (now > entity.bubbleUntil) {
+        entity.bubble.setAlpha(0)
+      }
+      if (entity.bubble.alpha > 0.1) {
+        visibleBubbles.push({ entity, x: bubbleBaseX, y: bubbleBaseY })
+      }
+
+      if (this.selectedAgentId === agentId) {
+        entity.sprite.setScale(2.2)
+        entity.label.setColor('#123423')
+        entity.label.setAlpha(1)
+        entity.statusIcon.setAlpha(1)
+      } else {
+        entity.sprite.setScale(1.95)
+        entity.label.setColor('#213328')
+        entity.label.setAlpha(entity.bubble.alpha > 0.1 ? 0.18 : 0.55)
+        entity.statusIcon.setAlpha(0.9)
+      }
+    }
+    this.applyBubbleStacking(visibleBubbles)
+  }
+
+  private drawOfficeMap() {
+    const graphics = this.add.graphics()
+    const widthPx = this.mapWidth * this.tileSize
+    const heightPx = this.mapHeight * this.tileSize
+
+    graphics.fillStyle(0xf7faf9, 1)
+    graphics.fillRect(0, 0, widthPx, heightPx)
+
+    const corridorY = new Set([8, 14])
+    for (let y = 0; y < this.mapHeight; y += 1) {
+      for (let x = 0; x < this.mapWidth; x += 1) {
+        const alt = (x + y) % 2 === 0
+        if (corridorY.has(y) && x > 1 && x < this.mapWidth - 2) {
+          graphics.fillStyle(alt ? 0xdce7e3 : 0xd3dfdb, 1)
+        } else {
+          graphics.fillStyle(alt ? 0xf2fbf7 : 0xebf5f1, 1)
+        }
+        graphics.fillRect(x * this.tileSize, y * this.tileSize, this.tileSize - 1, this.tileSize - 1)
+      }
+    }
+
+    for (const room of this.mapData.rooms) {
+      const roomPalette: Record<string, number> = {
+        engineering: 0xeef8ff,
+        design: 0xf6f0ff,
+        product: 0xe8f5ef,
+        data: 0xfff6e8,
+        kitchen: 0xfff9e8,
+        meeting: 0xd6d6d6,
+        idea: 0xe8f5ef,
+        server: 0xeaf1f3,
+        marketing: 0xf9eef6,
+        lounge: 0xf2f7f4,
+      }
+      graphics.fillStyle(roomPalette[room.id] ?? 0xe5eded, 0.2)
+      graphics.fillRect(
+        room.x * this.tileSize,
+        room.y * this.tileSize,
+        room.w * this.tileSize,
+        room.h * this.tileSize,
+      )
+      graphics.lineStyle(2, 0x9bb8ae, 0.92)
+      graphics.strokeRect(
+        room.x * this.tileSize,
+        room.y * this.tileSize,
+        room.w * this.tileSize,
+        room.h * this.tileSize,
+      )
+      const label = this.add.text(
+        (room.x + room.w * 0.5) * this.tileSize,
+        room.y * this.tileSize + 4,
+        room.label.toLowerCase(),
+        {
+          fontSize: '9px',
+          color: '#35506f',
+          backgroundColor: 'rgba(255,255,255,0.72)',
+          padding: { x: 4, y: 1 },
+          fontFamily: 'monospace',
+        },
+      )
+      label.setOrigin(0.5, 0)
+      this.zoneTextNodes.push(label)
+    }
+
+    for (const furniture of this.mapData.furniture) {
+      const colorByKind: Record<string, number> = {
+        desk: 0x78a58f,
+        board: 0x5c866f,
+        table: 0x6d9980,
+        coffee: 0x8fb39d,
+        plant: 0x6ea882,
+        screen: 0x628f80,
+        server: 0x567670,
+        whiteboard: 0xa0c2af,
+        chair: 0x9fb3b7,
+        shelf: 0x87a095,
+        poster: 0xb8ced4,
+      }
+      const color = colorByKind[furniture.kind] ?? 0x7f9e8a
+      graphics.fillStyle(0x4a5d53, 0.16)
+      graphics.fillRect(
+        furniture.x * this.tileSize + 1,
+        furniture.y * this.tileSize + this.tileSize * 0.1 + 1,
+        furniture.w * this.tileSize,
+        furniture.h * this.tileSize,
+      )
+      graphics.fillStyle(color, 1)
+      graphics.fillRect(
+        furniture.x * this.tileSize,
+        furniture.y * this.tileSize,
+        furniture.w * this.tileSize,
+        furniture.h * this.tileSize,
+      )
+
+      if (furniture.kind === 'screen') {
+        const blink = this.add.rectangle(
+          furniture.x * this.tileSize + this.tileSize * 0.5,
+          furniture.y * this.tileSize + this.tileSize * 0.5,
+          6,
+          4,
+          0xb7ffd2,
+          0.75,
+        )
+        this.dynamicNodes.push(blink)
+        this.tweens.add({
+          targets: blink,
+          alpha: 0.2,
+          duration: 650,
+          yoyo: true,
+          repeat: -1,
+          ease: 'sine.inOut',
+        })
+      }
+
+      if (furniture.kind === 'coffee') {
+        for (let i = 0; i < 3; i += 1) {
+          const steam = this.add.circle(
+            furniture.x * this.tileSize + this.tileSize * 0.6 + i * 3,
+            furniture.y * this.tileSize + this.tileSize * 0.4,
+            1.5,
+            0xffffff,
+            0.45,
+          )
+          this.dynamicNodes.push(steam)
+          this.tweens.add({
+            targets: steam,
+            y: steam.y - 9,
+            alpha: 0.05,
+            duration: 800 + i * 120,
+            repeat: -1,
+            ease: 'sine.out',
+            yoyo: false,
+            onRepeat: () => {
+              steam.y = furniture.y * this.tileSize + this.tileSize * 0.4
+              steam.alpha = 0.45
+            },
+          })
+        }
+      }
+    }
+
+    for (const zone of this.mapData.zones) {
+      const overlay = this.add.rectangle(
+        (zone.x + zone.w * 0.5) * this.tileSize,
+        (zone.y + zone.h * 0.5) * this.tileSize,
+        zone.w * this.tileSize,
+        zone.h * this.tileSize,
+        0x6b8f7a,
+        0.05,
+      )
+      overlay.setStrokeStyle(2, 0x6ee7b7, 0.25)
+      overlay.setInteractive({ cursor: 'pointer' })
+      overlay.on('pointerdown', () => {
+        this.setZoneHandler?.(zone.name)
+      })
+      this.zoneOverlays.set(zone.name, overlay)
+
+      const zoneLabel = this.add.text(
+        (zone.x + zone.w * 0.5) * this.tileSize,
+        zone.y * this.tileSize - 8,
+        zone.label,
+        {
+          fontSize: '9px',
+          color: '#35506f',
+          backgroundColor: 'rgba(255,255,255,0.72)',
+          padding: { x: 3, y: 1 },
+          fontFamily: 'monospace',
+        },
+      )
+      zoneLabel.setOrigin(0.5, 1)
+      this.zoneTextNodes.push(zoneLabel)
+    }
+  }
+
+  private initializePathfindingGrid() {
+    this.collisionGrid = Array.from({ length: this.mapHeight }, () => Array(this.mapWidth).fill(0))
+
+    for (let x = 0; x < this.mapWidth; x += 1) {
+      this.collisionGrid[0][x] = 1
+      this.collisionGrid[this.mapHeight - 1][x] = 1
+    }
+    for (let y = 0; y < this.mapHeight; y += 1) {
+      this.collisionGrid[y][0] = 1
+      this.collisionGrid[y][this.mapWidth - 1] = 1
+    }
+
+    for (const item of this.mapData.furniture) {
+      if (item.kind === 'plant' || item.kind === 'board' || item.kind === 'whiteboard') continue
+      for (let y = item.y; y < item.y + item.h; y += 1) {
+        for (let x = item.x; x < item.x + item.w; x += 1) {
+          if (this.collisionGrid[y]?.[x] !== undefined) {
+            this.collisionGrid[y][x] = 1
+          }
+        }
+      }
+    }
+
+    this.pathfinder.setGrid(this.collisionGrid)
+    this.pathfinder.setAcceptableTiles([0])
+    this.pathfinder.enableDiagonals()
+    this.pathfinder.disableCornerCutting()
+    this.pathfinder.setIterationsPerCalculation(600)
+  }
+
+  private calculatePathForAgent(agentId: string, targetTile: Phaser.Math.Vector2) {
+    const entity = this.agentEntities.get(agentId)
+    if (!entity) return
+    const startX = Math.floor(entity.sprite.x / this.tileSize)
+    const startY = Math.floor(entity.sprite.y / this.tileSize)
+    let endX = Phaser.Math.Clamp(Math.floor(targetTile.x), 1, this.mapWidth - 2)
+    let endY = Phaser.Math.Clamp(Math.floor(targetTile.y), 1, this.mapHeight - 2)
+    if (!this.isWalkable(endX, endY)) {
+      const nearest = this.findNearbyWalkable(endX, endY)
+      if (nearest) {
+        endX = nearest.x
+        endY = nearest.y
+      }
+    }
+
+    this.pathfinder.findPath(startX, startY, endX, endY, (path) => {
+      if (!path || path.length <= 1) {
+        entity.path = [new Phaser.Math.Vector2(endX, endY)]
+        return
+      }
+      entity.path = path
+        .slice(1)
+        .map((step) => new Phaser.Math.Vector2(step.x, step.y))
+    })
+    this.pathfinder.calculate()
+  }
+
+  private scheduleIdleRoam(agentId: string) {
+    const entity = this.agentEntities.get(agentId)
+    if (!entity) return
+    const originX = Math.floor(entity.sprite.x / this.tileSize)
+    const originY = Math.floor(entity.sprite.y / this.tileSize)
+    const target = this.findNearbyWalkable(originX, originY, 4)
+    if (!target) return
+    this.calculatePathForAgent(agentId, new Phaser.Math.Vector2(target.x, target.y))
+  }
+
+  private isWalkable(tileX: number, tileY: number) {
+    if (!this.collisionGrid[tileY] || this.collisionGrid[tileY][tileX] === undefined) return false
+    return this.collisionGrid[tileY][tileX] === 0
+  }
+
+  private findNearbyWalkable(tileX: number, tileY: number, radius = 2) {
+    for (let r = 0; r <= radius; r += 1) {
+      for (let y = tileY - r; y <= tileY + r; y += 1) {
+        for (let x = tileX - r; x <= tileX + r; x += 1) {
+          const clampedX = Phaser.Math.Clamp(x, 1, this.mapWidth - 2)
+          const clampedY = Phaser.Math.Clamp(y, 1, this.mapHeight - 2)
+          if (this.isWalkable(clampedX, clampedY)) {
+            return { x: clampedX, y: clampedY }
+          }
+        }
+      }
+    }
+    return null
+  }
+
+  private followSelectedAgent() {
+    if (!this.selectedAgentId) {
+      this.cameras.main.stopFollow()
+      return
+    }
+    const entity = this.agentEntities.get(this.selectedAgentId)
+    if (!entity) return
+    this.cameras.main.startFollow(entity.sprite, true, 0.09, 0.09)
+  }
+
+  private stateFromTask(task?: string): string {
+    const normalized = task?.toLowerCase() ?? ''
+    if (normalized.includes('meeting')) return 'meeting'
+    if (normalized.includes('coffee')) return 'coffee'
+    if (normalized.includes('idea')) return 'thinking'
+    if (normalized.includes('debug') || normalized.includes('build')) return 'working'
+    return this.phase === 'leave' ? 'idle' : 'thinking'
+  }
+
+  private taskSpeech(task?: string) {
+    const normalized = task?.toLowerCase() ?? ''
+    if (normalized.includes('meeting')) return "Let's sync quickly."
+    if (normalized.includes('coffee')) return 'Quick coffee break.'
+    if (normalized.includes('idea')) return 'Adding this to the wall.'
+    if (normalized.includes('debug')) return 'Checking the bug now.'
+    if (normalized.includes('build')) return 'Iterating on the prototype.'
+    if (normalized.includes('design')) return 'Refining the interface.'
+    if (normalized.includes('roadmap')) return 'Aligning the roadmap.'
+    return 'Working on the next step.'
+  }
+
+  private compactBubbleText(raw: string) {
+    const normalized = raw.replace(/\s+/g, ' ').trim()
+    if (!normalized) return ''
+    const words = normalized.split(' ')
+    const lines: string[] = []
+    let current = ''
+    let consumed = 0
+    const maxCharsPerLine = 26
+
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word
+      if (candidate.length <= maxCharsPerLine) {
+        current = candidate
+        consumed += 1
+        continue
+      }
+      if (current) {
+        lines.push(current)
+      }
+      current = word.length > maxCharsPerLine ? word.slice(0, maxCharsPerLine) : word
+      consumed += 1
+      if (lines.length >= this.bubbleMaxLines) break
+    }
+
+    if (lines.length < this.bubbleMaxLines && current) {
+      lines.push(current)
+    }
+    const capped = lines.slice(0, this.bubbleMaxLines)
+    if (consumed < words.length && capped.length > 0) {
+      const tailIndex = capped.length - 1
+      const tail = capped[tailIndex]
+      capped[tailIndex] = tail.length >= maxCharsPerLine ? `${tail.slice(0, maxCharsPerLine - 1)}…` : `${tail}…`
+    }
+    return capped.join('\n')
+  }
+
+  private applyBubbleStacking(visibleBubbles: Array<{ entity: AgentEntity; x: number; y: number }>) {
+    if (visibleBubbles.length <= 1) return
+    visibleBubbles.sort((left, right) => left.y - right.y || left.x - right.x)
+    const placed: Array<{ x: number; y: number }> = []
+    for (const item of visibleBubbles) {
+      let level = 0
+      for (const previous of placed) {
+        if (Math.abs(previous.x - item.x) < this.bubbleMaxWidth * 0.75 && Math.abs(previous.y - item.y) < 60) {
+          level += 1
+        }
+      }
+      item.entity.bubble.setPosition(item.x, item.y - level * 18)
+      placed.push({ x: item.x, y: item.y - level * 18 })
+    }
+  }
+
+  private statusIconForAgent(agent: SceneAgent) {
+    const attention = typeof agent.attention_target === 'string' ? agent.attention_target.toLowerCase() : ''
+    const task = typeof agent.current_task === 'string' ? agent.current_task.toLowerCase() : ''
+    if (attention.includes('coffee') || task.includes('coffee')) return '☕'
+    if (attention.includes('sync') || task.includes('meeting')) return '💬'
+    if (task.includes('design')) return '🎨'
+    if (task.includes('analysis') || task.includes('data')) return '📊'
+    if (task.includes('debug') || task.includes('build') || task.includes('prototype')) return '⚙'
+    if (attention.includes('idea') || task.includes('idea')) return '💡'
+    if (agent.state === 'thinking') return '🧠'
+    return '•'
+  }
+
+  private textureSlug(agentId: string) {
+    return agentId.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase()
+  }
+
+  private hash(seed: string) {
+    let acc = 0
+    for (let index = 0; index < seed.length; index += 1) {
+      acc = (acc * 31 + seed.charCodeAt(index)) >>> 0
+    }
+    return acc
+  }
+
+  private paletteForAgent(agentId: string): AgentPalette {
+    const key = agentId.toLowerCase()
+    const preset = AGENT_COLOR_OVERRIDES[key]
+    if (preset) return preset
+    const hash = this.hash(key)
+    return {
+      skin: SKIN_TONES[hash % SKIN_TONES.length],
+      hair: HAIR_TONES[(hash >> 3) % HAIR_TONES.length],
+      shirt: SHIRT_TONES[(hash >> 6) % SHIRT_TONES.length],
+      pants: PANTS_TONES[(hash >> 9) % PANTS_TONES.length],
+    }
+  }
+
+  private genderStyleForAgent(agentId: string) {
+    return AGENT_GENDER_STYLE[agentId.toLowerCase()] ?? 'neutral'
+  }
+
+  private displayNameForAgent(agentId: string, name: string) {
+    const genderStyle = this.genderStyleForAgent(agentId)
+    if (genderStyle === 'feminine') return `${name} ♀`
+    if (genderStyle === 'masculine') return `${name} ♂`
+    return `${name} •`
+  }
+
+  private agentTextureKey(agentId: string, direction: 'up' | 'down' | 'left' | 'right', frame: number) {
+    return `agent-${this.textureSlug(agentId)}-${direction}-${frame}`
+  }
+
+  private agentAnimationKey(agentId: string, direction: 'up' | 'down' | 'left' | 'right') {
+    return `walk-${this.textureSlug(agentId)}-${direction}`
+  }
+
+  private ensureAgentTextureSet(agentId: string) {
+    const palette = this.paletteForAgent(agentId)
+    const genderStyle = this.genderStyleForAgent(agentId)
+    const directions: Array<'up' | 'down' | 'left' | 'right'> = ['up', 'down', 'left', 'right']
+    const pxRect = (ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w = 1, h = 1) => {
+      ctx.fillStyle = color
+      ctx.fillRect(x, y, w, h)
+    }
+
+    for (const direction of directions) {
+      for (let frame = 0; frame < 4; frame += 1) {
+        const textureKey = this.agentTextureKey(agentId, direction, frame)
+        if (this.textures.exists(textureKey)) continue
+        const texture = this.textures.createCanvas(textureKey, 16, 16)
+        if (!texture) continue
+        const ctx = texture.context
+        const sway = frame % 2
+        const legOffset = frame % 2 === 0 ? 0 : 1
+        const shoulderWidth = genderStyle === 'masculine' ? 7 : 6
+        const torsoWidth = genderStyle === 'feminine' ? 5 : 6
+
+        ctx.clearRect(0, 0, 16, 16)
+
+        if (direction === 'up') {
+          pxRect(ctx, palette.hair, 6, 1, 4, 2)
+          if (genderStyle === 'feminine') {
+            pxRect(ctx, palette.hair, 5, 3, 1, 3)
+            pxRect(ctx, palette.hair, 10, 3, 1, 3)
+          }
+          pxRect(ctx, palette.skin, 6, 3, 4, 3)
+          pxRect(ctx, '#111111', 7, 3, 1, 1)
+          pxRect(ctx, '#111111', 8, 3, 1, 1)
+          pxRect(ctx, palette.shirt, 5, 6, shoulderWidth, 4)
+          pxRect(ctx, palette.pants, 5 + legOffset, 10, 2, 4)
+          pxRect(ctx, palette.pants, 9 - legOffset, 10, 2, 4)
+        } else if (direction === 'left') {
+          pxRect(ctx, palette.hair, 5, 1, 4, 2)
+          if (genderStyle === 'feminine') pxRect(ctx, palette.hair, 4, 3, 1, 3)
+          pxRect(ctx, palette.skin, 5, 3, 4, 3)
+          pxRect(ctx, '#111111', 6, 4, 1, 1)
+          pxRect(ctx, '#111111', 7, 4, 1, 1)
+          pxRect(ctx, palette.shirt, 4, 6, torsoWidth + 1, 4)
+          pxRect(ctx, palette.pants, 4 + sway, 10, 2, 4)
+          pxRect(ctx, palette.pants, 8 - sway, 10, 2, 4)
+        } else if (direction === 'right') {
+          pxRect(ctx, palette.hair, 7, 1, 4, 2)
+          if (genderStyle === 'feminine') pxRect(ctx, palette.hair, 11, 3, 1, 3)
+          pxRect(ctx, palette.skin, 7, 3, 4, 3)
+          pxRect(ctx, '#111111', 8, 4, 1, 1)
+          pxRect(ctx, '#111111', 9, 4, 1, 1)
+          pxRect(ctx, palette.shirt, 6, 6, torsoWidth + 1, 4)
+          pxRect(ctx, palette.pants, 6 + sway, 10, 2, 4)
+          pxRect(ctx, palette.pants, 10 - sway, 10, 2, 4)
+        } else {
+          pxRect(ctx, palette.hair, 6, 1, 4, 2)
+          if (genderStyle === 'feminine') {
+            pxRect(ctx, palette.hair, 5, 3, 1, 3)
+            pxRect(ctx, palette.hair, 10, 3, 1, 3)
+          }
+          pxRect(ctx, palette.skin, 6, 3, 4, 3)
+          pxRect(ctx, '#111111', 7, 4, 1, 1)
+          pxRect(ctx, '#111111', 8, 4, 1, 1)
+          pxRect(ctx, palette.shirt, 5, 6, shoulderWidth, 4)
+          pxRect(ctx, palette.pants, 5 + legOffset, 10 + sway, 2, 4)
+          pxRect(ctx, palette.pants, 9 - legOffset, 10 - sway, 2, 4)
+        }
+
+        texture.refresh()
+      }
+
+      const animKey = this.agentAnimationKey(agentId, direction)
+      if (!this.anims.exists(animKey)) {
+        this.anims.create({
+          key: animKey,
+          frames: [
+            { key: this.agentTextureKey(agentId, direction, 0) },
+            { key: this.agentTextureKey(agentId, direction, 1) },
+            { key: this.agentTextureKey(agentId, direction, 2) },
+            { key: this.agentTextureKey(agentId, direction, 3) },
+          ],
+          frameRate: 7,
+          repeat: -1,
+        })
+      }
+    }
+  }
+
+  private resolveTextureKey(preferred: string) {
+    if (this.textures.exists(preferred)) {
+      return preferred
+    }
+    return '__WHITE'
+  }
+
+  private createAgentTextures() {
+    if (this.paletteTexturesReady) return
+    Object.keys(AGENT_COLOR_OVERRIDES).forEach((agentId) => this.ensureAgentTextureSet(agentId))
+    this.paletteTexturesReady = true
+  }
+}

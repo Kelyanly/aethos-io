@@ -1,0 +1,17 @@
+{
+  "companyName": "Aethos_io",
+  "officeName": "The Aethos_io Office",
+  "tileSize": 32,
+  "world": {
+    "width": 20,
+    "height": 12
+  },
+  "dailyTimeline": [
+    { "label": "arrive", "time": "08:00" },
+    { "label": "work", "time": "09:30" },
+    { "label": "lunch", "time": "12:00" },
+    { "label": "meeting", "time": "14:00" },
+    { "label": "discussion", "time": "16:00" },
+    { "label": "leave", "time": "18:00" }
+  ]
+}
