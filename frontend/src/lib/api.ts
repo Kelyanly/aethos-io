@@ -143,3 +143,19 @@ export async function improveProject(
   const payload = await parseResponse<{ state: SimulationState }>(response)
   return payload.state
 }
+
+export async function launchMission(goal: string, language: LanguageCode): Promise<SimulationState> {
+  const response = await fetch(`${API_BASE_URL}/api/organization/mission`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ goal, language }),
+  })
+  const payload = await parseResponse<{ state: SimulationState }>(response)
+  return payload.state
+}
+
+export async function fetchStoryShareText(language: LanguageCode): Promise<string> {
+  const response = await fetch(`${API_BASE_URL}/api/story/share?language=${language}`)
+  const payload = await parseResponse<{ text: string }>(response)
+  return payload.text
+}

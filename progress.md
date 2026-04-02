@@ -147,3 +147,28 @@ Original prompt: Build a full local-first Aethos_io multi-agent office simulatio
   - Atlas prompt now includes recent Atlas memory in addition to office snapshot and dialogue context
 - Updated docs/config references:
   - `backend/.env.example`, `SETUP.md`, and `README.md` now document Mixtral primary + Mistral fallback environment variables.
+
+## 2026-03-08 (speech queue + bubble text + stable zone slots)
+- Implemented message-level bubble payloads:
+  - `backend/agents/models.py` adds `ChatMessage.bubble_text`.
+  - `backend/simulation/engine.py` now computes compact `bubble_text` (`MAX_BUBBLE_DIALOGUE_CHARS=52`) while preserving fuller `text` for chat panels.
+- Reduced movement retarget jitter and slot churn:
+  - backend `_set_agent_zone` now preserves current tile when agent remains in same zone and uses deterministic slot ordering per agent/zone.
+  - backend phase relocation randomness lowered (`PHASE_RELOCATION_CHANCE=0.06`, `PHASE_RANDOM_ZONE_CHANCE=0.1`), and forced phases now consistently move agents to the forced zone.
+  - frontend `officeScene` now throttles retargeting with `nextRetargetAt` and ignores micro target changes unless significant.
+- Replaced bubble spam with timed speech sequencing:
+  - frontend `PlaygroundPage` builds chronological speech events per message instead of merging latest lines from multiple conversations.
+  - frontend `OfficeWorld`/`officeScene` consume queue items and display one bubble at a time with spacing between turns.
+  - removed random idle bubble generation to avoid over-talking noise.
+- Validation:
+  - backend: `python3 -m pytest -q` (3 passed)
+  - frontend: `npm run test -- --run` (pass)
+  - frontend: `npm run build` (pass)
+  - visual pass via Playwright skill loop; latest screenshots:
+    - `output/web-game/shot-0.png`
+    - `output/web-game/shot-1.png`
+
+## Remaining TODOs / suggestions (next pass)
+- Add conversational pacing metadata from backend (`display_at`, `turn_delay_ms`) so UI timing can be fully source-driven.
+- Add slot reservation map per zone in frontend pathfinding to keep group circles cleaner in dense meeting-room gatherings.
+- Add movement easing (accel/decel) and pose lock while speaking to further improve intentional body language.

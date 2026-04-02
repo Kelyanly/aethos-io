@@ -16,6 +16,6 @@ describe('HomePage', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('Aethos_io — A Living Office of AI Agents')).toBeInTheDocument()
+    expect(screen.getByText('Aethos_io — Live BMAD Mission Control')).toBeInTheDocument()
   })
 })

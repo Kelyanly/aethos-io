@@ -46,8 +46,15 @@ export interface ChatMessage {
   speaker_id: string
   speaker_name: string
   text: string
+  bubble_text?: string | null
   timestamp_iso: string
   kind: 'agent' | 'user' | 'system'
+}
+
+export interface SpeechQueueItem {
+  id: string
+  speaker_id: string
+  text: string
 }
 
 export interface Conversation {
@@ -118,6 +125,40 @@ export interface LabProject {
   last_updated_day: number
 }
 
+export interface MissionTask {
+  id: string
+  title: string
+  owner_agent_id: string
+  owner_agent_name: string
+  owner_role: string
+  status: string
+  depends_on: string[]
+  rationale: string
+  progress?: number
+  review_status?: string
+  output_summary?: string | null
+}
+
+export interface MissionPlan {
+  mission_id: string
+  goal: string
+  language: LanguageCode
+  director_summary: string
+  planner_outline: string
+  status?: string
+  alignment_score?: number
+  overall_confidence?: number
+  approval_pending_count?: number
+  next_actions?: string[]
+  tasks: MissionTask[]
+  created_iso: string
+}
+
+export interface OrganizationState {
+  director_agent: string
+  latest_mission: MissionPlan | null
+}
+
 export interface DebugInfo {
   agent_count: number
   event_count: number
@@ -141,6 +182,7 @@ export interface SimulationState {
   idea_wall: IdeaItem[]
   relationships: RelationshipEdge[]
   lab_projects: LabProject[]
+  organization?: OrganizationState
   agents: AgentState[]
   events: OfficeEvent[]
   conversations: Conversation[]

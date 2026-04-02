@@ -12,6 +12,9 @@ class MissionTask(BaseModel):
     status: str = "assigned"
     depends_on: list[str] = Field(default_factory=list)
     rationale: str
+    progress: int = 0
+    review_status: str = "not_ready"
+    output_summary: str | None = None
 
 
 class MissionPlan(BaseModel):
@@ -20,5 +23,10 @@ class MissionPlan(BaseModel):
     language: str
     director_summary: str
     planner_outline: str
+    status: str = "planning"
+    alignment_score: int = 0
+    overall_confidence: int = 0
+    approval_pending_count: int = 0
+    next_actions: list[str] = Field(default_factory=list)
     tasks: list[MissionTask] = Field(default_factory=list)
     created_iso: str

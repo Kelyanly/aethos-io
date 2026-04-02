@@ -46,26 +46,163 @@ export function HomePage() {
     )
   }, [simulation])
 
+  const missionFlow = [
+    {
+      step: locale === 'fr' ? 'Audit' : 'Audit',
+      label: locale === 'fr' ? 'Lire le terrain' : 'Read the room',
+      detail:
+        locale === 'fr'
+          ? 'Observer les agents, les discussions et les tensions du moment.'
+          : 'Review the team, conversations, and current constraints.',
+    },
+    {
+      step: locale === 'fr' ? 'Backlog' : 'Backlog',
+      label: locale === 'fr' ? 'Choisir un focus' : 'Pick the next focus',
+      detail:
+        locale === 'fr'
+          ? 'Transformer les idées du bureau en actions exploitables.'
+          : 'Turn office ideas into concrete actions the team can execute.',
+    },
+    {
+      step: locale === 'fr' ? 'Roadmap' : 'Roadmap',
+      label: locale === 'fr' ? "Structurer l'exécution" : 'Shape the roadmap',
+      detail:
+        locale === 'fr'
+          ? 'Aligner les rôles, la cadence et le prochain jalon.'
+          : 'Align roles, cadence, and the next milestone.',
+    },
+  ]
+
+  const heroMetrics = [
+    {
+      value: simulation?.agents.length ?? 0,
+      label: locale === 'fr' ? 'agents actifs' : 'active agents',
+    },
+    {
+      value: simulation?.conversations.length ?? 0,
+      label: locale === 'fr' ? 'conversations vivantes' : 'live conversations',
+    },
+    {
+      value: simulation?.idea_wall.length ?? 0,
+      label: locale === 'fr' ? 'idées en circulation' : 'ideas in motion',
+    },
+  ]
+
   return (
     <div className="space-y-12">
-      <section className="relative overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-white via-emerald-50 to-white p-10">
-        <div className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-emerald-200/60 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-12 left-16 size-40 rounded-full bg-lime-200/40 blur-3xl" />
-        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
-          <p className="mb-2 text-sm font-semibold uppercase tracking-[0.14em] text-emerald-700">Aethos_io</p>
-          <h1 className="max-w-2xl text-4xl font-semibold tracking-tight text-slate-900 md:text-5xl">
-            {content.home.h1}
-          </h1>
-          <p className="mt-4 max-w-3xl text-lg leading-relaxed text-slate-600">{content.home.subtitle}</p>
-          <div className="mt-7 flex flex-wrap items-center gap-3">
-            <Link to="/playground">
-              <Button>{content.home.ctaPrimary}</Button>
-            </Link>
-            <Link to="/how-it-works">
-              <Button variant="secondary">{content.home.ctaSecondary}</Button>
-            </Link>
-          </div>
-        </motion.div>
+      <section className="relative overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-white via-emerald-50 to-white p-8 md:p-10">
+        <div className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full bg-emerald-200/60 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-12 left-14 size-44 rounded-full bg-lime-200/40 blur-3xl" />
+        <div className="pointer-events-none absolute right-0 top-0 h-full w-px bg-gradient-to-b from-transparent via-emerald-200/60 to-transparent" />
+
+        <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+            className="relative z-10"
+          >
+            <p className="mb-3 inline-flex rounded-full border border-emerald-200 bg-white/85 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">
+              Aethos_io Lab
+            </p>
+            <h1 className="max-w-2xl text-4xl font-semibold tracking-tight text-slate-900 md:text-6xl">
+              {content.home.h1}
+            </h1>
+            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-slate-600">{content.home.subtitle}</p>
+            <p className="mt-5 max-w-2xl text-sm leading-7 text-slate-500">
+              {locale === 'fr'
+                ? "Le parcours commence par un audit du bureau, se transforme en backlog exploitable, puis se stabilise en roadmap que l'équipe peut réellement exécuter."
+                : 'The story starts with an audit of the office, becomes an actionable backlog, and resolves into a roadmap the team can actually execute.'}
+            </p>
+
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link to="/playground">
+                <Button className="shadow-[0_12px_30px_rgba(46,125,91,0.18)]">{content.home.ctaPrimary}</Button>
+              </Link>
+              <Link to="/projects">
+                <Button variant="secondary">{locale === 'fr' ? 'Voir le lab' : 'View the lab'}</Button>
+              </Link>
+              <Link to="/how-it-works">
+                <Button variant="ghost">{content.home.ctaSecondary}</Button>
+              </Link>
+            </div>
+
+            <div className="mt-8 grid gap-3 sm:grid-cols-3">
+              {heroMetrics.map((metric) => (
+                <article key={metric.label} className="rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm">
+                  <p className="text-2xl font-semibold text-slate-900">{metric.value}</p>
+                  <p className="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-slate-500">{metric.label}</p>
+                </article>
+              ))}
+            </div>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.06 }}
+            className="relative z-10"
+          >
+            <GlassPanel title={locale === 'fr' ? 'Flux de mission' : 'Mission workflow'} className="relative">
+              <div className="space-y-3">
+                {missionFlow.map((item, index) => (
+                  <article
+                    key={item.step}
+                    className="flex gap-3 rounded-2xl border border-slate-200 bg-white/80 p-3"
+                  >
+                    <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-muted)] text-sm font-semibold text-[var(--color-accent)]">
+                      {String(index + 1).padStart(2, '0')}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-emerald-700">
+                          {item.step}
+                        </p>
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-700">
+                          {locale === 'fr'
+                            ? index === 0
+                              ? 'observer'
+                              : index === 1
+                                ? 'prioriser'
+                                : 'livrer'
+                            : index === 0
+                              ? 'observe'
+                              : index === 1
+                                ? 'prioritize'
+                                : 'ship'}
+                        </span>
+                      </div>
+                      <p className="mt-1 font-semibold text-slate-900">{item.label}</p>
+                      <p className="mt-1 text-sm leading-6 text-slate-600">{item.detail}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </GlassPanel>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <article className="rounded-2xl border border-slate-200 bg-white/85 p-4 shadow-sm">
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                  {locale === 'fr' ? 'Lecture du bureau' : 'Office readout'}
+                </p>
+                <p className="mt-2 text-sm leading-6 text-slate-700">
+                  {simulation?.current_project ??
+                    (locale === 'fr' ? 'Le projet courant apparaît ici.' : 'The current project appears here.')}
+                </p>
+              </article>
+              <article className="rounded-2xl border border-slate-200 bg-white/85 p-4 shadow-sm">
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                  {locale === 'fr' ? 'Prochaine action' : 'Next action'}
+                </p>
+                <p className="mt-2 text-sm leading-6 text-slate-700">
+                  {locale === 'fr'
+                    ? 'Ouvrez le playground pour diriger la simulation ou poser une question à l’équipe.'
+                    : 'Open the playground to direct the simulation or ask the team a focused question.'}
+                </p>
+              </article>
+            </div>
+          </motion.div>
+        </div>
       </section>
 
       <section className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">

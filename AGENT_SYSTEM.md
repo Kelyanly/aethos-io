@@ -21,9 +21,11 @@ Each agent includes:
 ## Core Team
 
 - Nova — AI Engineer
+- Dex — Developer
 - Atlas — Product Manager
 - Lyra — Designer
 - Orion — Data Scientist
+- Sage — Service Designer
 - Vega — Marketing Lead
 - Sol — Legal Advisor
 - Kai — Sales Representative
