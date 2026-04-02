@@ -22,6 +22,16 @@ def default_agents() -> list[AgentProfile]:
             relationships=_relationships(("orion", 4), ("mira", 3), ("atlas", 2)),
         ),
         AgentProfile(
+            id="dex",
+            name="Dex",
+            role="Developer",
+            personality=["pragmatic", "detail-oriented", "solution-focused"],
+            skills=["implementation", "integration", "code review"],
+            goals=["translate design into working features", "keep builds stable"],
+            conversation_style="clear and execution-driven",
+            relationships=_relationships(("nova", 4), ("orion", 2), ("lyra", 2)),
+        ),
+        AgentProfile(
             id="atlas",
             name="Atlas",
             role="Product Manager",
@@ -40,6 +50,16 @@ def default_agents() -> list[AgentProfile]:
             goals=["improve clarity", "keep interactions playful"],
             conversation_style="human-centered and visual",
             relationships=_relationships(("atlas", 4), ("aria", 3), ("vega", 2)),
+        ),
+        AgentProfile(
+            id="sage",
+            name="Sage",
+            role="Service Designer",
+            personality=["systems-minded", "empathetic", "holistic"],
+            skills=["service blueprints", "journey mapping", "operational alignment"],
+            goals=["connect product touchpoints", "reduce service friction"],
+            conversation_style="strategic and experience-focused",
+            relationships=_relationships(("atlas", 4), ("lyra", 3), ("aria", 2)),
         ),
         AgentProfile(
             id="orion",

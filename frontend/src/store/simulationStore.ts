@@ -6,6 +6,7 @@ import {
   hireAgent,
   improveProject,
   injectIdea,
+  launchMission,
   removeAgent,
   setSimulationTime,
   startCoffeeChat,
@@ -40,6 +41,7 @@ interface SimulationStore {
   launchMeeting: (topic: string) => Promise<void>
   launchCoffeeChat: () => Promise<void>
   improveCurrentProject: (brief: string) => Promise<void>
+  launchMissionPlan: (goal: string) => Promise<void>
   hire: (name: string, role: string) => Promise<void>
   removeSelected: () => Promise<void>
   setAutoPlay: (enabled: boolean) => void
@@ -442,6 +444,30 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
           ? 'Rendre le produit plus clair et utile pour les utilisateurs.'
           : 'Make the product clearer and more useful for users.')
       const simulation = await improveProject(normalized, language)
+      const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
+      persistSimulation(simulation)
+      persistUiState({
+        language,
+        selectedAgentId,
+        isAutoPlay: get().isAutoPlay,
+        simulationSpeed: get().simulationSpeed,
+        mode: get().mode,
+      })
+      set({ simulation, selectedAgentId, error: null })
+    } catch (error) {
+      set({ error: (error as Error).message })
+    }
+  },
+
+  launchMissionPlan: async (goal) => {
+    try {
+      const language = get().language
+      const normalized =
+        goal.trim() ||
+        (language === 'fr'
+          ? "Lancer une mission claire autour du projet en cours et aligner l'équipe."
+          : 'Launch a clear mission around the current project and align the team.')
+      const simulation = await launchMission(normalized, language)
       const selectedAgentId = alignSelection(get().selectedAgentId, simulation)
       persistSimulation(simulation)
       persistUiState({

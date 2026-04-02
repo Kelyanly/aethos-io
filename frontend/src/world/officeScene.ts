@@ -74,15 +74,22 @@ interface AgentEntity {
   attentionTarget: string
   bubbleUntil: number
   nextRoamAt: number
+  nextRetargetAt: number
   baseY: number
   idlePhase: number
+}
+
+interface SpeechQueueItem {
+  id: string
+  speaker_id: string
+  text: string
 }
 
 interface PendingWorldData {
   agents: SceneAgent[]
   zones: ZoneItem[]
   selectedAgentId: string | null
-  speechByAgentId: Record<string, string>
+  speechQueue: SpeechQueueItem[]
   phase: string
 }
 
@@ -204,6 +211,11 @@ export class OfficeScene extends Phaser.Scene {
   private paletteTexturesReady = false
   private isSceneReady = false
   private pendingWorld: PendingWorldData | null = null
+  private sceneSpeechQueue: SpeechQueueItem[] = []
+  private seenSpeechIds = new Set<string>()
+  private seenSpeechOrder: string[] = []
+  private speechQueuePrimed = false
+  private nextSpeechAt = 0
 
   constructor() {
     super('office-scene')
@@ -240,7 +252,7 @@ export class OfficeScene extends Phaser.Scene {
         snapshot.agents,
         snapshot.zones,
         snapshot.selectedAgentId,
-        snapshot.speechByAgentId,
+        snapshot.speechQueue,
         snapshot.phase,
       )
     }
@@ -258,7 +270,7 @@ export class OfficeScene extends Phaser.Scene {
     agents: SceneAgent[],
     zonesFromApi: ZoneItem[],
     selectedAgentId: string | null,
-    speechByAgentId: Record<string, string>,
+    speechQueue: SpeechQueueItem[],
     phase: string,
   ) {
     if (!this.isSceneReady || !this.add || typeof this.add.sprite !== 'function') {
@@ -266,7 +278,7 @@ export class OfficeScene extends Phaser.Scene {
         agents,
         zones: zonesFromApi,
         selectedAgentId,
-        speechByAgentId,
+        speechQueue,
         phase,
       }
       return
@@ -275,6 +287,7 @@ export class OfficeScene extends Phaser.Scene {
     this.phase = phase
     this.selectedAgentId = selectedAgentId
     const now = this.time.now
+    this.ingestSpeechQueue(speechQueue)
 
     const liveIds = new Set(agents.map((agent) => agent.id))
     for (const [id, entity] of this.agentEntities.entries()) {
@@ -290,7 +303,6 @@ export class OfficeScene extends Phaser.Scene {
     for (const agent of agents) {
       const targetTile = new Phaser.Math.Vector2(agent.tile_x, agent.tile_y)
       const existing = this.agentEntities.get(agent.id)
-      const speech = speechByAgentId[agent.id]
 
       if (!existing) {
         const x = targetTile.x * this.tileSize + this.tileSize * 0.5
@@ -348,6 +360,7 @@ export class OfficeScene extends Phaser.Scene {
           attentionTarget: agent.attention_target ?? '',
           bubbleUntil: 0,
           nextRoamAt: now + Phaser.Math.Between(1400, 4200),
+          nextRetargetAt: now,
           baseY: y,
           idlePhase: Phaser.Math.FloatBetween(0, Math.PI * 2),
         })
@@ -360,18 +373,14 @@ export class OfficeScene extends Phaser.Scene {
       entity.statusIcon.setText(this.statusIconForAgent(agent))
       entity.label.setText(this.displayNameForAgent(agent.id, agent.name))
 
-      if (
-        entity.targetTile.x !== targetTile.x ||
-        entity.targetTile.y !== targetTile.y
-      ) {
+      const tileDelta = Math.abs(entity.targetTile.x - targetTile.x) + Math.abs(entity.targetTile.y - targetTile.y)
+      const shouldRetarget =
+        tileDelta > 0 &&
+        (entity.path.length === 0 || tileDelta >= 2 || now >= entity.nextRetargetAt)
+      if (shouldRetarget) {
         entity.targetTile = targetTile
         this.calculatePathForAgent(agent.id, targetTile)
-      }
-
-      if (speech) {
-        entity.bubble.setText(this.compactBubbleText(speech))
-        entity.bubble.setAlpha(1)
-        entity.bubbleUntil = now + OFFICE_DESIGN.speechBubble.durationMs
+        entity.nextRetargetAt = now + 1200
       }
     }
 
@@ -390,6 +399,7 @@ export class OfficeScene extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     const now = this.time.now
+    this.playNextSpeech(now)
     const visibleBubbles: Array<{ entity: AgentEntity; x: number; y: number }> = []
     for (const [agentId, entity] of this.agentEntities.entries()) {
       const speed = 40
@@ -428,10 +438,6 @@ export class OfficeScene extends Phaser.Scene {
         if (now > entity.nextRoamAt) {
           this.scheduleIdleRoam(agentId)
           entity.nextRoamAt = now + Phaser.Math.Between(2800, 6200)
-        } else if (now > entity.bubbleUntil && Phaser.Math.Between(0, 1000) < 2) {
-          entity.bubble.setText(this.compactBubbleText(this.taskSpeech(entity.currentTask)))
-          entity.bubble.setAlpha(0.92)
-          entity.bubbleUntil = now + Phaser.Math.Between(2400, 3000)
         }
       }
 
@@ -463,6 +469,55 @@ export class OfficeScene extends Phaser.Scene {
       }
     }
     this.applyBubbleStacking(visibleBubbles)
+  }
+
+  private rememberSpeechId(id: string) {
+    if (this.seenSpeechIds.has(id)) return
+    this.seenSpeechIds.add(id)
+    this.seenSpeechOrder.push(id)
+    if (this.seenSpeechOrder.length <= 1500) return
+    const staleId = this.seenSpeechOrder.shift()
+    if (staleId) {
+      this.seenSpeechIds.delete(staleId)
+    }
+  }
+
+  private ingestSpeechQueue(incoming: SpeechQueueItem[]) {
+    if (!this.speechQueuePrimed) {
+      for (const item of incoming) {
+        this.rememberSpeechId(item.id)
+      }
+      this.speechQueuePrimed = true
+      return
+    }
+
+    for (const item of incoming) {
+      if (this.seenSpeechIds.has(item.id)) continue
+      this.rememberSpeechId(item.id)
+      this.sceneSpeechQueue.push(item)
+    }
+  }
+
+  private playNextSpeech(now: number) {
+    if (now < this.nextSpeechAt || this.sceneSpeechQueue.length === 0) {
+      return
+    }
+
+    while (this.sceneSpeechQueue.length > 0) {
+      const item = this.sceneSpeechQueue.shift()
+      if (!item) return
+      const entity = this.agentEntities.get(item.speaker_id)
+      if (!entity) continue
+      for (const speakerEntity of this.agentEntities.values()) {
+        speakerEntity.bubbleUntil = now
+        speakerEntity.bubble.setAlpha(0)
+      }
+      entity.bubble.setText(this.compactBubbleText(item.text))
+      entity.bubble.setAlpha(1)
+      entity.bubbleUntil = now + OFFICE_DESIGN.speechBubble.durationMs
+      this.nextSpeechAt = entity.bubbleUntil + 420
+      return
+    }
   }
 
   private drawOfficeMap() {
@@ -719,18 +774,6 @@ export class OfficeScene extends Phaser.Scene {
     if (normalized.includes('idea')) return 'thinking'
     if (normalized.includes('debug') || normalized.includes('build')) return 'working'
     return this.phase === 'leave' ? 'idle' : 'thinking'
-  }
-
-  private taskSpeech(task?: string) {
-    const normalized = task?.toLowerCase() ?? ''
-    if (normalized.includes('meeting')) return "Let's sync quickly."
-    if (normalized.includes('coffee')) return 'Quick coffee break.'
-    if (normalized.includes('idea')) return 'Adding this to the wall.'
-    if (normalized.includes('debug')) return 'Checking the bug now.'
-    if (normalized.includes('build')) return 'Iterating on the prototype.'
-    if (normalized.includes('design')) return 'Refining the interface.'
-    if (normalized.includes('roadmap')) return 'Aligning the roadmap.'
-    return 'Working on the next step.'
   }
 
   private compactBubbleText(raw: string) {

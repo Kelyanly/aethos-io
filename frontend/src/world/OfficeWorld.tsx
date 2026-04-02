@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react'
 import Phaser from 'phaser'
 
-import type { AgentState, ZoneItem } from '../types/simulation'
+import type { AgentState, SpeechQueueItem, ZoneItem } from '../types/simulation'
 import { OfficeScene } from './officeScene'
 
 interface OfficeWorldProps {
   agents: AgentState[]
   zones: ZoneItem[]
   selectedAgentId: string | null
-  speechByAgentId: Record<string, string>
+  speechQueue: SpeechQueueItem[]
   phase: string
   onAgentSelect: (agentId: string) => void
   onZoneSelect: (zoneName: string) => void
@@ -18,7 +18,7 @@ export function OfficeWorld({
   agents,
   zones,
   selectedAgentId,
-  speechByAgentId,
+  speechQueue,
   phase,
   onAgentSelect,
   onZoneSelect,
@@ -88,10 +88,10 @@ export function OfficeWorld({
       })),
       zones,
       selectedAgentId,
-      speechByAgentId,
+      speechQueue,
       phase,
     )
-  }, [agents, selectedAgentId, speechByAgentId, zones, phase])
+  }, [agents, selectedAgentId, speechQueue, zones, phase])
 
   return (
     <div className="world-shell">

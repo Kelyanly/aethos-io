@@ -171,11 +171,16 @@ SPEAKING_PROBABILITY = 0.55
 RECENT_UTTERANCE_WINDOW = 180
 AGENT_UTTERANCE_WINDOW = 24
 MAX_DIALOGUE_CHARS = 120
+MAX_BUBBLE_DIALOGUE_CHARS = 52
 ATLAS_HUDDLE_INTERVAL_SECONDS = 180
 ATLAS_HUDDLE_DURATION_SECONDS = 10
 AUTO_CONVERSATION_MIN_INTERVAL_SECONDS = 8
 AUTO_CONVERSATION_MAX_INTERVAL_SECONDS = 12
 AUTO_EVENT_INTERVAL_SECONDS = 30
+PHASE_RELOCATION_CHANCE = 0.06
+PHASE_RANDOM_ZONE_CHANCE = 0.1
+MISSION_PROGRESS_STEP_SECONDS = 20
+MISSION_REVIEW_WINDOW_SECONDS = 10
 
 ROLE_WORD_BANK_EN: dict[str, dict[str, list[str]]] = {
     "AI Engineer": {
@@ -377,6 +382,12 @@ class SimulationEngine:
                 return False
         return True
 
+    def _ordered_offsets_for_agent(self, agent_id: str, zone: str) -> list[tuple[int, int]]:
+        if not SPAWN_OFFSETS:
+            return [(0, 0)]
+        pivot = sum(ord(ch) for ch in f"{zone}:{agent_id}") % len(SPAWN_OFFSETS)
+        return [*SPAWN_OFFSETS[pivot:], *SPAWN_OFFSETS[:pivot]]
+
     def _set_agent_zone(
         self,
         agent: AgentProfile,
@@ -399,9 +410,19 @@ class SimulationEngine:
                 counts[current_zone] = max(0, counts[current_zone] - 1)
 
         selected_zone = self._select_zone_with_capacity(zone, counts)
+        current_tile = self.agent_positions.get(agent.id)
+        if (
+            agent.location == selected_zone
+            and current_tile is not None
+            and current_tile not in occupied
+        ):
+            occupied.add(current_tile)
+            counts[selected_zone] = counts.get(selected_zone, 0) + 1
+            self.agent_positions[agent.id] = current_tile
+            return
+
         base_x, base_y = OFFICE_ZONES[selected_zone]
-        offsets = SPAWN_OFFSETS[:]
-        self.rng.shuffle(offsets)
+        offsets = self._ordered_offsets_for_agent(agent.id, selected_zone)
         chosen_tile: tuple[int, int] | None = None
         for offset_x, offset_y in offsets:
             tile_x = max(1, min(OFFICE_MAP_WIDTH - 2, base_x + offset_x))
@@ -426,14 +447,11 @@ class SimulationEngine:
         for agent in self.agents.values():
             home_zone = ROLE_DEFAULT_ZONE.get(agent.role, "lounge_area")
             if forced_zone is not None:
-                if force or self.rng.random() < 0.55:
-                    target_zones[agent.id] = forced_zone
-                else:
-                    target_zones[agent.id] = home_zone
+                target_zones[agent.id] = forced_zone
                 continue
 
-            if force or self.rng.random() < 0.18:
-                if self.rng.random() < 0.8:
+            if force or self.rng.random() < PHASE_RELOCATION_CHANCE:
+                if self.rng.random() < (1.0 - PHASE_RANDOM_ZONE_CHANCE):
                     target_zones[agent.id] = home_zone
                 else:
                     target_zones[agent.id] = self.rng.choice(list(OFFICE_ZONES.keys()))
@@ -671,19 +689,21 @@ class SimulationEngine:
             event_title = "Atlas Meeting Room Call"
             event_description = "Atlas asked every agent to gather in the meeting room for 10 seconds."
 
+        atlas_line = self._ensure_unique_line(
+            agent=atlas,
+            candidate=call_line,
+            topic=topic,
+            intent="proposal",
+            language=language,
+            target_name=None,
+            in_turn=[],
+        )
         messages: list[ChatMessage] = [
             ChatMessage(
                 speaker_id=atlas.id,
                 speaker_name=atlas.name,
-                text=self._ensure_unique_line(
-                    agent=atlas,
-                    candidate=call_line,
-                    topic=topic,
-                    intent="proposal",
-                    language=language,
-                    target_name=None,
-                    in_turn=[],
-                ),
+                text=atlas_line,
+                bubble_text=self._build_bubble_text(atlas_line),
                 timestamp_iso=timestamp_iso,
                 kind="agent",
             )
@@ -708,6 +728,7 @@ class SimulationEngine:
                     speaker_id=responder.id,
                     speaker_name=responder.name,
                     text=line,
+                    bubble_text=self._build_bubble_text(line),
                     timestamp_iso=timestamp_iso,
                     kind="agent",
                 )
@@ -1097,6 +1118,10 @@ class SimulationEngine:
             trimmed = trimmed[:last_space]
         return f"{trimmed.strip()}..."
 
+    @staticmethod
+    def _build_bubble_text(text: str) -> str:
+        return SimulationEngine._trim_dialogue_for_bubble(text, max_chars=MAX_BUBBLE_DIALOGUE_CHARS)
+
     def _llm_regenerate_line(
         self,
         *,
@@ -1372,6 +1397,7 @@ class SimulationEngine:
                     speaker_id=agent.id,
                     speaker_name=agent.name,
                     text=line,
+                    bubble_text=self._build_bubble_text(line),
                     timestamp_iso=timestamp_iso,
                     kind="agent",
                 )
@@ -1396,6 +1422,7 @@ class SimulationEngine:
                     speaker_id=second.id,
                     speaker_name=second.name,
                     text=fallback_line,
+                    bubble_text=self._build_bubble_text(fallback_line),
                     timestamp_iso=timestamp_iso,
                     kind="agent",
                 )
@@ -1728,6 +1755,7 @@ class SimulationEngine:
                 speaker_id=director_id,
                 speaker_name=director_name,
                 text=intro,
+                bubble_text=self._build_bubble_text(intro),
                 timestamp_iso=now_iso,
                 kind="agent",
             )
@@ -1747,19 +1775,21 @@ class SimulationEngine:
                 line = f"Je prends: {task.title}."
             else:
                 line = f"I'll take: {task.title}."
+            mission_line = self._ensure_unique_line(
+                agent=agent,
+                candidate=line,
+                topic=plan.goal,
+                intent="proposal",
+                language=language,
+                target_name=director_name,
+                in_turn=[],
+            )
             messages.append(
                 ChatMessage(
                     speaker_id=agent.id,
                     speaker_name=agent.name,
-                    text=self._ensure_unique_line(
-                        agent=agent,
-                        candidate=line,
-                        topic=plan.goal,
-                        intent="proposal",
-                        language=language,
-                        target_name=director_name,
-                        in_turn=[],
-                    ),
+                    text=mission_line,
+                    bubble_text=self._build_bubble_text(mission_line),
                     timestamp_iso=now_iso,
                     kind="agent",
                 )
@@ -1786,6 +1816,7 @@ class SimulationEngine:
             )
         )
         self._ensure_active_lab_project(goal)
+        self._refresh_latest_mission(language=language)
         return plan
 
     def tick(self, minutes: int = 10, language: str = "en") -> TickResult:
@@ -1920,6 +1951,136 @@ class SimulationEngine:
                     }
                 )
         return edges
+
+    def _mission_output_summary(self, task_title: str, owner_name: str, language: str) -> str:
+        if language == "fr":
+            return f"{owner_name} a produit un livrable initial pour: {task_title}."
+        return f"{owner_name} produced an initial mission artifact for: {task_title}."
+
+    def _mission_alignment_score(self) -> int:
+        average_energy = (
+            sum(agent.energy for agent in self.agents.values()) / len(self.agents) if self.agents else 0.0
+        )
+        positive_relationships = [max(0, edge["affinity"]) for edge in self._relationship_edges()]
+        relationship_score = (
+            (sum(positive_relationships) / (len(positive_relationships) * 5)) * 100
+            if positive_relationships
+            else average_energy
+        )
+        conversation_bonus = min(12, len(self.conversations[:8]) * 2)
+        return max(0, min(100, round((average_energy * 0.55) + (relationship_score * 0.35) + conversation_bonus)))
+
+    def _mission_next_actions(
+        self,
+        *,
+        approval_pending_count: int,
+        current_task_title: str | None,
+        language: str,
+    ) -> list[str]:
+        actions: list[str] = []
+        average_energy = (
+            sum(agent.energy for agent in self.agents.values()) / len(self.agents) if self.agents else 0.0
+        )
+
+        if approval_pending_count:
+            actions.append(
+                "Review the newest mission output and confirm it is ready to advance."
+                if language == "en"
+                else "Revoyez le dernier livrable de mission et confirmez qu'il peut avancer."
+            )
+        if current_task_title:
+            actions.append(
+                f"Support the active owner on: {current_task_title}."
+                if language == "en"
+                else f"Soutenez le propriétaire actif sur : {current_task_title}."
+            )
+        if average_energy <= 45:
+            actions.append(
+                "Energy is dropping. Trigger a regroup or coffee chat before another heavy step."
+                if language == "en"
+                else "L'énergie baisse. Lancez un regroupement ou un coffee chat avant une nouvelle étape lourde."
+            )
+        if len(self.idea_wall) >= 4:
+            actions.append(
+                "Too many ideas are competing. Narrow the mission to one clear priority."
+                if language == "en"
+                else "Trop d'idées sont en concurrence. Ramenez la mission à une priorité claire."
+            )
+        if not actions:
+            actions.append(
+                "Keep the mission moving by validating the next artifact and unblocking the next dependency."
+                if language == "en"
+                else "Faites avancer la mission en validant le prochain livrable et en débloquant la dépendance suivante."
+            )
+        return actions[:3]
+
+    def _refresh_latest_mission(self, language: str = "en") -> None:
+        plan = self.latest_mission
+        if plan is None:
+            return
+
+        try:
+            created_at = datetime.fromisoformat(plan.created_iso)
+        except ValueError:
+            created_at = datetime.now(timezone.utc)
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+
+        elapsed_seconds = max(0.0, (datetime.now(timezone.utc) - created_at).total_seconds())
+        completed_count = min(int(elapsed_seconds // MISSION_PROGRESS_STEP_SECONDS), len(plan.tasks))
+        active_index = completed_count if completed_count < len(plan.tasks) else None
+        task_index_by_id = {task.id: index for index, task in enumerate(plan.tasks)}
+        approval_pending_count = 0
+
+        for index, task in enumerate(plan.tasks):
+            deps_completed = all(
+                plan.tasks[task_index_by_id[dep]].status == "completed"
+                for dep in task.depends_on
+                if dep in task_index_by_id
+            )
+
+            if index < completed_count:
+                task.status = "completed"
+                task.progress = 100
+                task.output_summary = self._mission_output_summary(task.title, task.owner_agent_name, language)
+                completed_at = (index + 1) * MISSION_PROGRESS_STEP_SECONDS
+                if elapsed_seconds < completed_at + MISSION_REVIEW_WINDOW_SECONDS:
+                    task.review_status = "pending_review"
+                    approval_pending_count += 1
+                else:
+                    task.review_status = "approved"
+            elif active_index == index and deps_completed:
+                task.status = "in_progress"
+                local_progress = elapsed_seconds - (index * MISSION_PROGRESS_STEP_SECONDS)
+                task.progress = max(
+                    12,
+                    min(96, round((local_progress / MISSION_PROGRESS_STEP_SECONDS) * 100)),
+                )
+                task.review_status = "not_ready"
+                task.output_summary = None
+            else:
+                task.status = "assigned" if deps_completed else "blocked"
+                task.progress = 0
+                task.review_status = "not_ready"
+                task.output_summary = None
+
+        current_task_title = next((task.title for task in plan.tasks if task.status == "in_progress"), None)
+        completion_percent = round(
+            (sum(task.progress for task in plan.tasks) / (len(plan.tasks) * 100)) * 100
+        ) if plan.tasks else 0
+
+        plan.status = "completed" if completion_percent == 100 and approval_pending_count == 0 else "active"
+        plan.alignment_score = self._mission_alignment_score()
+        plan.overall_confidence = max(
+            0,
+            min(100, round((plan.alignment_score * 0.7) + (completion_percent * 0.3))),
+        )
+        plan.approval_pending_count = approval_pending_count
+        plan.next_actions = self._mission_next_actions(
+            approval_pending_count=approval_pending_count,
+            current_task_title=current_task_title,
+            language=language,
+        )
 
     def create_daily_report(self, language: str = "en") -> str:
         recent_events = self.events[:3]
@@ -2110,6 +2271,7 @@ class SimulationEngine:
             speaker_id="user",
             speaker_name="User",
             text=user_message.strip(),
+            bubble_text=None,
             timestamp_iso=timestamp_iso,
             kind="user",
         )
@@ -2117,6 +2279,7 @@ class SimulationEngine:
             speaker_id=agent.id,
             speaker_name=agent.name,
             text=response_text.strip(),
+            bubble_text=self._build_bubble_text(response_text),
             timestamp_iso=timestamp_iso,
             kind="agent",
         )
@@ -2195,6 +2358,7 @@ class SimulationEngine:
         self.conversations = filtered_conversations[:40]
 
     def snapshot(self, language: str = "en") -> dict[str, object]:
+        self._refresh_latest_mission(language=language)
         return {
             "company_name": "Aethos_io",
             "office_name": "The Aethos_io Office",

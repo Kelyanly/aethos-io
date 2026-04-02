@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { fetchStoryShareText } from '../lib/api'
 import { useSimulationStore } from '../store/simulationStore'
+import { StoryExportPanel } from '../components/StoryExportPanel'
 import { Button } from '../ui/Button'
 import { GlassPanel } from '../ui/GlassPanel'
 
 export function ProjectsPage() {
   const { t, i18n } = useTranslation()
+  const language = useSimulationStore((state) => state.language)
   const simulation = useSimulationStore((state) => state.simulation)
   const hydrate = useSimulationStore((state) => state.hydrate)
   const improveCurrentProject = useSimulationStore((state) => state.improveCurrentProject)
 
   const [brief, setBrief] = useState('')
-  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     if (!simulation) {
@@ -22,14 +24,7 @@ export function ProjectsPage() {
 
   const evolution = simulation?.project_evolution ?? []
   const labProjects = simulation?.lab_projects ?? []
-  const shareText = simulation?.story_share_text ?? ''
-
-  async function copyShareText() {
-    if (!shareText) return
-    await navigator.clipboard.writeText(shareText)
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 1200)
-  }
+  const latestMission = simulation?.organization?.latest_mission ?? null
 
   return (
     <div className="space-y-6">
@@ -40,10 +35,71 @@ export function ProjectsPage() {
 
       <section className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
         <GlassPanel title={t('projects_current_title')}>
-          <p className="text-2xl font-semibold text-slate-900">{simulation?.current_project ?? '-'}</p>
-          <div className="mt-4 space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-500">{t('projects_evolution_title')}</p>
-            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+          <p className="text-2xl font-semibold text-slate-900">
+            {latestMission?.goal ?? simulation?.current_project ?? '-'}
+          </p>
+          <p className="mt-3 rounded-lg border border-slate-200 bg-white/80 p-3 text-sm text-slate-700">
+            {latestMission?.director_summary ?? t('projects_mission_empty')}
+          </p>
+
+          {latestMission?.next_actions?.length ? (
+            <div className="mt-4 space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-500">
+                {t('projects_next_actions_title')}
+              </p>
+              <ul className="space-y-2">
+                {latestMission.next_actions.map((action) => (
+                  <li key={action} className="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-sm text-slate-700">
+                    {action}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {latestMission ? (
+            <div className="mt-4 space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-500">
+                {t('projects_task_breakdown_title')}
+              </p>
+              <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                {latestMission.tasks.map((task) => (
+                  <article key={task.id} className="rounded-lg border border-slate-200 bg-white/80 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-slate-700">{task.title}</p>
+                      <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-600">
+                        {task.status}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {task.owner_agent_name} · {task.owner_role}
+                    </p>
+                    <p className="mt-2 text-sm text-slate-600">{task.rationale}</p>
+                    {task.output_summary ? (
+                      <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-sm text-slate-700">
+                        {task.output_summary}
+                      </p>
+                    ) : null}
+                  </article>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </GlassPanel>
+
+        <StoryExportPanel
+          language={language}
+          shareText={simulation?.story_share_text ?? ''}
+          currentProject={simulation?.current_project ?? 'aethos-io'}
+          day={simulation?.day ?? 0}
+          onRefresh={() => fetchStoryShareText(language)}
+        />
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
+        <GlassPanel title={t('projects_evolution_title')}>
+          <div className="space-y-2">
+            <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
               {evolution.map((entry, index) => (
                 <article key={`${entry.id}-${index}`} className="rounded-lg border border-slate-200 bg-white/80 p-3">
                   <p className="text-sm font-semibold text-slate-700">
@@ -58,18 +114,6 @@ export function ProjectsPage() {
           </div>
         </GlassPanel>
 
-        <GlassPanel title={t('projects_share_title')}>
-          <p className="rounded-lg border border-slate-200 bg-white/80 p-3 whitespace-pre-wrap text-sm text-slate-700">
-            {shareText || t('projects_share_empty')}
-          </p>
-          <Button className="mt-3" variant="secondary" onClick={copyShareText}>
-            {t('projects_share_button')}
-          </Button>
-          {copied ? <p className="mt-2 text-xs text-emerald-700">{t('projects_share_copied')}</p> : null}
-        </GlassPanel>
-      </section>
-
-      <section className="grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
         <GlassPanel title={t('lab_projects_title')}>
           <div className="space-y-4">
             {labProjects.map((project) => (

@@ -2,11 +2,16 @@ import { startTransition, useDeferredValue, useEffect, useMemo, useState } from 
 import { useTranslation } from 'react-i18next'
 
 import { AgentPanel } from '../components/AgentPanel'
+import { AgentRosterPanel } from '../components/AgentRosterPanel'
 import { ChatPanel } from '../components/ChatPanel'
 import { DebugPanel } from '../components/DebugPanel'
 import { EventPanel } from '../components/EventPanel'
+import { LiveKpiStrip } from '../components/LiveKpiStrip'
+import { MissionBriefPanel } from '../components/MissionBriefPanel'
+import { MissionControlPanel } from '../components/MissionControlPanel'
 import { OfficeGuidelinesPanel } from '../components/OfficeGuidelinesPanel'
 import { OfficeIntelligencePanel } from '../components/OfficeIntelligencePanel'
+import { StoryExportPanel } from '../components/StoryExportPanel'
 import { TimelineControl } from '../components/TimelineControl'
 import { EventControls } from '../interaction/event-system/EventControls'
 import { AtlasCommandPanel } from '../interaction/chat-system/AtlasCommandPanel'
@@ -17,13 +22,16 @@ import { AgentThoughtsPanel } from '../interaction/team-management/AgentThoughts
 import { RelationshipGraphPanel } from '../interaction/team-management/RelationshipGraphPanel'
 import { ZoneDetailsPanel } from '../interaction/team-management/ZoneDetailsPanel'
 import { ModeToggle } from '../interaction/timeline-control/ModeToggle'
+import { fetchStoryShareText } from '../lib/api'
 import { useSimulationStore } from '../store/simulationStore'
 import { GlassPanel } from '../ui/GlassPanel'
+import type { SpeechQueueItem } from '../types/simulation'
 import { OfficeWorld } from '../world/OfficeWorld'
 
 export function PlaygroundPage() {
   const { t } = useTranslation()
   const simulation = useSimulationStore((state) => state.simulation)
+  const language = useSimulationStore((state) => state.language)
   const selectedAgentId = useSimulationStore((state) => state.selectedAgentId)
   const isLoading = useSimulationStore((state) => state.isLoading)
   const isAutoPlay = useSimulationStore((state) => state.isAutoPlay)
@@ -41,6 +49,7 @@ export function PlaygroundPage() {
   const launchMeeting = useSimulationStore((state) => state.launchMeeting)
   const launchCoffeeChat = useSimulationStore((state) => state.launchCoffeeChat)
   const improveCurrentProject = useSimulationStore((state) => state.improveCurrentProject)
+  const launchMissionPlan = useSimulationStore((state) => state.launchMissionPlan)
   const triggerEvent = useSimulationStore((state) => state.triggerEvent)
   const hire = useSimulationStore((state) => state.hire)
   const removeSelected = useSimulationStore((state) => state.removeSelected)
@@ -71,18 +80,26 @@ export function PlaygroundPage() {
     [simulation?.zones, selectedZoneName],
   )
 
-  const speechByAgentId = useMemo(() => {
-    const speechMap: Record<string, string> = {}
-    for (const conversation of deferredConversations.slice(0, 2)) {
-      for (const message of conversation.messages.slice(-2)) {
-        speechMap[message.speaker_id] = message.text
-      }
+  const speechQueue = useMemo<SpeechQueueItem[]>(() => {
+    const queue: SpeechQueueItem[] = []
+    const chronologicalConversations = [...deferredConversations].reverse()
+    for (const conversation of chronologicalConversations) {
+      conversation.messages.forEach((message, index) => {
+        if (message.kind !== 'agent') return
+        const bubbleText = (message.bubble_text ?? message.text).trim()
+        if (!bubbleText) return
+        queue.push({
+          id: `${conversation.id}:${index}:${message.timestamp_iso}:${message.speaker_id}`,
+          speaker_id: message.speaker_id,
+          text: bubbleText,
+        })
+      })
     }
-    return speechMap
+    return queue
   }, [deferredConversations])
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] space-y-5 px-2 sm:px-4">
+    <div className="mx-auto w-full max-w-[1520px] space-y-5 px-2 sm:px-4">
       <header className="space-y-2">
         <h1 className="text-4xl font-semibold tracking-tight text-slate-900">{t('playground_title')}</h1>
         <p className="max-w-3xl text-slate-600">{t('playground_intro')}</p>
@@ -99,21 +116,41 @@ export function PlaygroundPage() {
       ) : (
         <>
           <section className="space-y-4">
-            <GlassPanel className="relative overflow-hidden">
-              <OfficeWorld
-                agents={simulation.agents}
-                zones={simulation.zones}
-                selectedAgentId={selectedAgentId}
-                speechByAgentId={speechByAgentId}
-                phase={simulation.phase}
-                onAgentSelect={(agentId) => {
-                  startTransition(() => selectAgent(agentId))
-                }}
-                onZoneSelect={(zoneName) => setSelectedZoneName(zoneName)}
-              />
-            </GlassPanel>
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_380px]">
+              <div className="space-y-4">
+                <LiveKpiStrip simulation={simulation} />
+                <GlassPanel className="relative overflow-hidden">
+                  <OfficeWorld
+                    agents={simulation.agents}
+                    zones={simulation.zones}
+                    selectedAgentId={selectedAgentId}
+                    speechQueue={speechQueue}
+                    phase={simulation.phase}
+                    onAgentSelect={(agentId) => {
+                      startTransition(() => selectAgent(agentId))
+                    }}
+                    onZoneSelect={(zoneName) => setSelectedZoneName(zoneName)}
+                  />
+                </GlassPanel>
+              </div>
 
-            <div className="grid items-start gap-5 xl:grid-cols-2">
+              <div className="space-y-4 xl:sticky xl:top-24">
+                <MissionBriefPanel
+                  simulation={simulation}
+                  onLaunchMission={launchMissionPlan}
+                />
+                <MissionControlPanel mission={simulation.organization?.latest_mission ?? null} />
+                <StoryExportPanel
+                  language={language}
+                  shareText={simulation.story_share_text}
+                  currentProject={simulation.current_project}
+                  day={simulation.day}
+                  onRefresh={() => fetchStoryShareText(language)}
+                />
+              </div>
+            </div>
+
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)_minmax(0,0.95fr)]">
               <div className="space-y-3">
                 <ModeToggle mode={mode} onChange={setMode} />
                 <TeamQuestionPanel
@@ -127,6 +164,14 @@ export function PlaygroundPage() {
                   onStartCoffeeChat={launchCoffeeChat}
                 />
                 <EventControls onTriggerEvent={triggerEvent} />
+              </div>
+
+              <div className="space-y-3">
+                <AgentRosterPanel
+                  agents={simulation.agents}
+                  selectedAgentId={selectedAgentId}
+                  onSelectAgent={(agentId) => selectAgent(agentId)}
+                />
               </div>
 
               <div className="space-y-3">
@@ -171,11 +216,23 @@ export function PlaygroundPage() {
               </div>
             </GlassPanel>
 
-            <GlassPanel title={t('projects_current_title')} className="min-h-[280px]">
-              <p className="text-lg font-semibold text-slate-900">{simulation.current_project}</p>
-              <p className="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-white/80 p-3 pr-1 text-sm text-slate-700">
-                {simulation.story_share_text}
+            <GlassPanel title={t('mission_output_title')} className="min-h-[280px]">
+              <p className="text-lg font-semibold text-slate-900">
+                {simulation.organization?.latest_mission?.goal ?? simulation.current_project}
               </p>
+              <p className="mt-2 rounded-lg border border-slate-200 bg-white/80 p-3 text-sm text-slate-700">
+                {simulation.organization?.latest_mission?.director_summary ?? simulation.story_share_text}
+              </p>
+              <div className="mt-3 space-y-2">
+                {(simulation.organization?.latest_mission?.tasks ?? []).slice(0, 3).map((task) => (
+                  <article key={task.id} className="rounded-lg border border-slate-200 bg-slate-50/80 p-3">
+                    <p className="text-sm font-semibold text-slate-900">{task.title}</p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      {task.owner_agent_name} · {task.status}
+                    </p>
+                  </article>
+                ))}
+              </div>
             </GlassPanel>
 
             <DebugPanel debug={simulation.debug} />

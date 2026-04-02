@@ -7,8 +7,10 @@ from pydantic import BaseModel, Field
 
 AgentRole = Literal[
     "AI Engineer",
+    "Developer",
     "Product Manager",
     "Designer",
+    "Service Designer",
     "Data Scientist",
     "Marketing Lead",
     "Legal Advisor",
@@ -76,6 +78,7 @@ class ChatMessage(BaseModel):
     speaker_id: str
     speaker_name: str
     text: str
+    bubble_text: str | None = None
     timestamp_iso: str
     kind: Literal["agent", "user", "system"] = "agent"
 

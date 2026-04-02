@@ -10,7 +10,9 @@ from orchestration.models import MissionPlan, MissionTask
 ROLE_PREFERENCE_ORDER = [
     "Product Manager",
     "AI Engineer",
+    "Developer",
     "Designer",
+    "Service Designer",
     "Data Scientist",
     "Marketing Lead",
     "Legal Advisor",
@@ -74,18 +76,33 @@ class TeamOrchestrator:
             rationale="A single scoped target prevents diffuse execution.",
         )
         assign_task(
+            task_id="service-design",
+            title="Define the end-to-end service experience and support flow",
+            preferred_role="Service Designer",
+            rationale="Ensure the product works cohesively as a service across all touchpoints.",
+            depends_on=["scope"],
+        )
+        assign_task(
             task_id="tech",
             title="Design the technical implementation path",
             preferred_role="AI Engineer",
             rationale="Translate mission intent into a concrete technical increment.",
-            depends_on=["scope"],
+            depends_on=["scope", "service-design"],
         )
+        if any(keyword in lower_goal for keyword in ["build", "develop", "implementation", "feature", "code"]):
+            assign_task(
+                task_id="implementation",
+                title="Prepare the implementation and development plan",
+                preferred_role="Developer",
+                rationale="Convert technical design into concrete development tasks and execution readiness.",
+                depends_on=["tech"],
+            )
         assign_task(
             task_id="ux",
             title="Draft the interaction and user-flow proposal",
             preferred_role="Designer",
             rationale="Ensure the solution remains understandable and usable.",
-            depends_on=["scope"],
+            depends_on=["scope", "service-design"],
         )
         assign_task(
             task_id="validation",
@@ -106,14 +123,14 @@ class TeamOrchestrator:
 
         director_summary = (
             f"Mission accepted: {safe_goal}. We will execute through scoped planning, "
-            "specialist task assignment, and short feedback loops."
+            "service design, specialist task assignment, and short feedback loops."
             if language == "en"
-            else f"Mission acceptée : {safe_goal}. Exécution via scope clair, spécialisation et itérations courtes."
+            else f"Mission acceptée : {safe_goal}. Exécution via scope clair, conception de service, spécialisation et itérations courtes."
         )
         planner_outline = (
-            "Plan flow: scope → technical path + UX → validation → launch framing."
+            "Plan flow: scope → service design → technical path + UX → validation → launch framing."
             if language == "en"
-            else "Flux du plan : scope → technique + UX → validation → cadrage lancement."
+            else "Flux du plan : scope → conception de service → technique + UX → validation → cadrage lancement."
         )
 
         return MissionPlan(
